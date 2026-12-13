@@ -1,0 +1,25 @@
+const original = globalThis.fetch;
+let openAIRequests = 0;
+
+globalThis.fetch = async (input, options) => {
+  const url = new URL(input);
+  if (url.hostname === 'api.openai.com') {
+    if (url.pathname.startsWith('/v1/models/')) return Response.json({ id: 'fake-model' });
+    if (url.pathname === '/v1/responses') {
+      openAIRequests += 1;
+      if (openAIRequests > 1) return Response.json({}, { status: 401 });
+      return Response.json({ output: [{ content: [{ text: 'Example output' }] }], usage: { input_tokens: 10 } });
+    }
+  }
+  if (url.hostname === 'oauth2.googleapis.com') {
+    const form = options.body;
+    if (!form.get('code_verifier') || form.get('redirect_uri')?.includes('localhost')) return Response.json({}, { status: 400 });
+    return Response.json({ access_token: 'synthetic-access-token', refresh_token: 'synthetic-refresh-token', expires_in: 3600 });
+  }
+  if (url.hostname === 'youtube.googleapis.com' && url.pathname === '/youtube/v3/channels') {
+    if (options.headers.Authorization !== 'Bearer synthetic-access-token') return Response.json({}, { status: 401 });
+    return Response.json({ items: [{ snippet: { title: 'Sample channel' }, statistics: { viewCount: '12' } }] });
+  }
+  if (url.hostname === '127.0.0.1') return original(input, options);
+  throw new Error('Unexpected outbound provider call.');
+};
