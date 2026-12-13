@@ -21,9 +21,22 @@
         <a href="#sources">Sources</a>
         <a href="#connections">Connections</a>
       </nav>
+      <label class="language-toggle">
+        <span>Language / زبان</span>
+        <select id="language" aria-label="Language / زبان">
+          <option value="en" lang="en">English</option>
+          <option value="fa" lang="fa">فارسی</option>
+        </select>
+      </label>
       <a class="export" href="/api/export">Export records</a>
     </aside>
-    <main id="screen" tabindex="-1"><p>Loading workspace…</p></main>
+    <div class="main-wrap">
+      <main id="screen" tabindex="-1"><p>Loading workspace…</p></main>
+      <footer class="footer">
+        <span dir="ltr">created by cnatorabi</span>
+        <a href="/license" target="_blank" rel="noopener">Apache-2.0</a>
+      </footer>
+    </div>
   </div>
   <div id="notice" role="status" aria-live="polite"></div>
   <dialog id="editor"></dialog>

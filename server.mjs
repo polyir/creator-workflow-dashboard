@@ -7,8 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { actions, validateAction } from './src/actions.mjs';
-import { byId, providers } from './src/catalog.mjs';
-import { check, perform, UpstreamError } from './src/integrations.mjs';
+import { byId, primaryProviders, providers } from './src/catalog.mjs';
+import { chatGPTModels, check, perform, UpstreamError } from './src/integrations.mjs';
+import { activeChatGPT, chatGPTAccounts, disconnectChatGPT, finishChatGPT, startChatGPT } from './src/chatgpt-oauth.mjs';
 import { finishOAuth, startOAuth } from './src/oauth.mjs';
 import { skills } from './src/skills.mjs';
 import { baselines, initialState, stages, store } from './src/store.mjs';
@@ -27,6 +28,8 @@ const SAMPLE_LIMIT = 250 * 1024 * 1024;
 const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/i18n.js': ['i18n.js', 'text/javascript; charset=utf-8'],
+  '/license': ['../LICENSE', 'text/plain; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 const diagnostics = new Map();
@@ -86,10 +89,15 @@ async function body(req) {
   } catch { fail(400, 'Send a valid JSON object.'); }
 }
 
+function connectionConfig(id) {
+  return id === 'chatgpt' ? activeChatGPT(secrets) : secrets.value[id];
+}
+
 function status(provider) {
   if (provider.guideOnly) return 'guide';
-  const config = secrets.value[provider.id];
+  const config = connectionConfig(provider.id);
   if (!config) return 'disconnected';
+  if (provider.id === 'chatgpt' && !config.model) return 'choose-model';
   if (provider.mode === 'Google OAuth' && !config.token) return 'authorize';
   if (diagnostics.get(provider.id)?.state === 'error') return 'error';
   return diagnostics.get(provider.id)?.state || 'configured';
@@ -97,10 +105,11 @@ function status(provider) {
 
 function connectionList() {
   return providers.map(provider => {
-    const config = secrets.value[provider.id] || {};
+    const config = connectionConfig(provider.id) || {};
     return {
       ...provider,
       status: status(provider),
+      ...(provider.id === 'chatgpt' ? { accounts: chatGPTAccounts(secrets), model: config.model || '' } : {}),
       diagnostic: diagnostics.get(provider.id)?.message,
       settings: Object.fromEntries((provider.fields || []).filter(field => !field.secret).map(field => [field.name, config[field.name]])),
       saved: (provider.fields || []).filter(field => field.secret && config[field.name]).map(field => field.name),
@@ -185,7 +194,7 @@ function runScheduled() {
   const now = Date.now();
   const due = state.value.runs.filter(run => run.status === 'scheduled' && Date.parse(run.schedule) <= now);
   for (const run of due) {
-    const config = secrets.value[actions[run.action].provider];
+    const config = connectionConfig(actions[run.action].provider);
     if (now - Date.parse(run.schedule) > 300_000) {
       setRun(run.id, { status: 'failed', message: 'The scheduled time was missed. Create a new request to publish.' });
     } else if (config?.revision !== run.connectionRevision) {
@@ -200,8 +209,8 @@ setInterval(runScheduled, 5000).unref();
 function ready(id) {
   const provider = byId[id];
   const current = status(provider);
-  if (['authorize', 'disconnected', 'guide'].includes(current)) fail(409, 'Connect ' + provider.name + ' to use this action.');
-  return secrets.value[id];
+  if (['authorize', 'disconnected', 'guide', 'choose-model'].includes(current)) fail(409, 'Connect ' + provider.name + ' to use this action.');
+  return connectionConfig(id);
 }
 
 async function execute(run, config) {
@@ -218,7 +227,7 @@ async function execute(run, config) {
     setRun(run.id, { status: 'complete', finished: new Date().toISOString(), result: output });
   } catch (error) {
     const message = safeFailure(error);
-    if ([401, 403].includes(error.upstreamStatus) && secrets.value[action.provider]?.revision === config.revision) {
+    if ([401, 403].includes(error.upstreamStatus) && connectionConfig(action.provider)?.revision === config.revision) {
       diagnostics.set(action.provider, { state: 'error', message });
     }
     setRun(run.id, { status: 'failed', finished: new Date().toISOString(), message });
@@ -233,6 +242,16 @@ async function dispatch(req, res) {
   if (method !== 'GET' && (req.headers.origin !== origin || req.headers['x-workspace-request'] !== '1')) {
     fail(403, 'Open the dashboard before making changes.');
   }
+  if (method === 'GET' && pathname === '/oauth/chatgpt') {
+    try {
+      await finishChatGPT(secrets, url.searchParams);
+      diagnostics.delete('chatgpt');
+      res.writeHead(303, { Location: '/?oauth=chatgpt-connected#connection-chatgpt' }).end();
+    } catch {
+      res.writeHead(303, { Location: '/?oauth=chatgpt-retry#connection-chatgpt' }).end();
+    }
+    return;
+  }
   if (method === 'GET' && pathname === '/oauth/google') {
     try {
       const id = await finishOAuth(url.searchParams, secrets);
@@ -245,7 +264,7 @@ async function dispatch(req, res) {
   }
   if (method === 'GET' && pathname === '/api/workspace') {
     const data = state.value;
-    return send(res, 200, { ...data, metrics: baselines(data.metrics), stages, providers: connectionList(), actions, skills });
+    return send(res, 200, { ...data, metrics: baselines(data.metrics), stages, providers: connectionList(), primaryProviders, actions, skills });
   }
   if (method === 'GET' && pathname === '/api/export') {
     const { items, sources, metrics } = state.value;
@@ -295,6 +314,46 @@ async function dispatch(req, res) {
     return;
   }
 
+  if (pathname.startsWith('/api/connections/chatgpt')) {
+    if (method === 'POST' && pathname === '/api/connections/chatgpt/authorize') {
+      const { account } = await body(req);
+      try { return send(res, 200, { url: startChatGPT(secrets, origin, line(account, 256)) }); }
+      catch (error) { fail(400, error.message); }
+    }
+    if (method === 'DELETE' && pathname === '/api/connections/chatgpt') {
+      const revoked = await disconnectChatGPT(secrets);
+      diagnostics.delete('chatgpt');
+      return send(res, 200, { revoked });
+    }
+    const account = activeChatGPT(secrets);
+    if (!account) fail(409, 'Sign in with ChatGPT first.');
+    if (method === 'GET' && pathname === '/api/connections/chatgpt/models') {
+      try { return send(res, 200, { models: await chatGPTModels(secrets, account) }); }
+      catch (error) { fail(502, safeFailure(error)); }
+    }
+    if (method === 'POST' && pathname === '/api/connections/chatgpt/model') {
+      const { model } = await body(req);
+      let models;
+      try { models = await chatGPTModels(secrets, account); } catch (error) { fail(502, safeFailure(error)); }
+      if (!models.some(row => row.id === model)) fail(400, 'Choose a model from the ChatGPT account list.');
+      if (activeChatGPT(secrets)?.revision !== account.revision) fail(409, 'The ChatGPT account changed.');
+      secrets.update(data => {
+        Object.assign(data.chatgpt.accounts[account.client], { model, revision: randomUUID() });
+      });
+      diagnostics.delete('chatgpt');
+      return send(res, 200, { model });
+    }
+    fail(404, 'Not found.');
+  }
+  if (method === 'POST' && pathname === '/api/connections/claude-code/test') {
+    try {
+      const message = await check('claude-code', { directory: isolatedDirectory, config: {} });
+      if (!secrets.value['claude-code']) configure(byId['claude-code'], {});
+      diagnostics.set('claude-code', { state: 'connected', message });
+      return send(res, 200, { message });
+    } catch (error) { fail(502, safeFailure(error)); }
+  }
+
   const connection = pathname.match(/^\/api\/connections\/([\w-]+)(?:\/(test|authorize))?$/);
   if (connection && Object.hasOwn(byId, connection[1])) {
     const [, id, operation] = connection;
@@ -335,6 +394,7 @@ async function dispatch(req, res) {
     let values;
     try { values = validateAction(action, input.values, state.value.assets); }
     catch (error) { fail(400, error.message); }
+    if (input.action.endsWith('.text')) values.language = input.language === 'fa' ? 'fa' : 'auto';
     let schedule = '';
     if (input.schedule) {
       const time = Date.parse(input.schedule);

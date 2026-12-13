@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { createReadStream, openAsBlob } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { chatGPTAccess } from './chatgpt-oauth.mjs';
 import { accessToken } from './oauth.mjs';
 
 const exec = promisify(execFile);
@@ -85,12 +86,19 @@ export async function check(id, { config, secrets, directory }) {
   if (id === 'hedra') await call(hedra + '/models', { headers: keyAuth(config) });
   if (id === 'elevenlabs') await call(eleven + '/voices', { headers: elevenHeaders(config) });
   if (id === 'openverse') await call('https://api.openverse.org/v1/images/?q=plant&page_size=1');
-  if (id === 'claude-code') await exec('claude', ['--version'], { cwd: directory, env: claudeEnv(), timeout: 5000 });
+  if (id === 'claude-code') {
+    try {
+      await exec('claude', ['auth', 'status'], { cwd: directory, env: claudeEnv(), timeout: 5000 });
+    } catch (error) {
+      if (error.code === 'ENOENT') throw new Error('Install Claude Code and make claude available in PATH.');
+      throw new Error('Sign in using claude auth login in your terminal.');
+    }
+  }
   if (id === 'fal') {
     await call('https://api.fal.ai/v1/models?limit=1', { headers: { Authorization: 'Key ' + config.key } });
     return 'Model catalog reachable. Queue permissions are checked when submitting a request.';
   }
-  return id === 'claude-code' ? 'Claude CLI found. Authorize through the terminal if prompted.' : 'Connection verified.';
+  return id === 'claude-code' ? 'Claude Code is signed in.' : 'Connection verified.';
 }
 
 const anthropicHeaders = ({ key }) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' });
@@ -98,8 +106,48 @@ const geminiHeaders = ({ key }) => ({ 'x-goog-api-key': key });
 const keyAuth = config => ({ Authorization: 'Key ' + config.key });
 const elevenHeaders = ({ key }) => ({ 'xi-api-key': key });
 
-async function textTask(id, values, config, directory) {
-  const content = values.task + ' the production material below. Return plain text.\n\n' + values.prompt;
+export async function chatGPTModels(secrets, account) {
+  const result = await call(openai + '/models', { headers: bearer(await chatGPTAccess(secrets, account)) });
+  return (result.models || []).filter(model => model.visibility === 'list' && typeof model.slug === 'string')
+    .map(model => ({ id: model.slug, label: model.display_name || model.slug }));
+}
+
+async function chatGPTResponse(config, secrets, content) {
+  const response = await request(openai + '/responses', json(bearer(await chatGPTAccess(secrets, config)), {
+    model: config.model, input: [{ role: 'user', content }],
+    store: false, stream: true, max_output_tokens: 2048,
+  }), 120_000);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let text = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let boundary;
+      while ((boundary = buffer.match(/\r?\n\r?\n/))) {
+        const event = buffer.slice(0, boundary.index).split(/\r?\n/).filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).trimStart()).join('\n');
+        buffer = buffer.slice(boundary.index + boundary[0].length);
+        if (!event || event === '[DONE]') continue;
+        const data = JSON.parse(event);
+        if (data.type === 'response.output_text.delta') text += data.delta;
+        if (data.type === 'response.completed') return { text, usage: data.response?.usage };
+        if (['response.failed', 'response.incomplete', 'error'].includes(data.type)) throw new Error('ChatGPT did not complete the response.');
+      }
+      if (buffer.length > 2_000_000 || text.length > 150_000) throw new Error('ChatGPT response exceeded the workspace limit.');
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  throw new Error('ChatGPT response ended before completion.');
+}
+
+async function textTask(id, values, config, directory, secrets) {
+  const language = values.language === 'fa' ? 'Respond in Persian (Farsi).' : 'Use the language of the supplied material unless instructed otherwise.';
+  const content = values.task + ' the production material below. Return plain text. ' + language + '\n\n' + values.prompt;
+  if (id === 'chatgpt.text') return chatGPTResponse(config, secrets, content);
   if (id === 'openai.text') {
     const res = await call(openai + '/responses', json(bearer(config.key), {
       model: config.model, input: content, max_output_tokens: 2048, store: false,
@@ -164,7 +212,7 @@ function modelInput(value) {
 
 export async function perform(id, values, context) {
   const { config, secrets, assetPath, assets, progress, directory, snapshot, saveAudio } = context;
-  if (id.endsWith('.text')) return textTask(id, values, config, directory);
+  if (id.endsWith('.text')) return textTask(id, values, config, directory, secrets);
   if (id === 'elevenlabs.voices') {
     const result = await call(eleven + '/voices', { headers: elevenHeaders(config) });
     return result.voices.map(voice => ({ id: voice.voice_id, name: voice.name }));

@@ -1,5 +1,7 @@
 # Creator Workflow Dashboard
 
+[فارسی](README.fa.md)
+
 A local-first workspace for planning videos, writing recording sheets, managing production runs, and reviewing deliveries before publication.
 
 ## Quick start
@@ -23,9 +25,11 @@ Open the loopback address printed by the server, typically `http://127.0.0.1:478
 
 ## Configure providers
 
-Open **Connections** and select a service. Start with [the visual setup guide](docs/connections.md) for Instagram and YouTube. The other providers use the same connection panel and have their own checklists and official links.
+For all text tasks, connect one account in **Connections → OpenAI and Anthropic**. Choose ChatGPT OAuth, Claude Code’s own CLI sign-in, or an OpenAI or Anthropic API key. Then choose the connected provider in **Production → Text assistant**. To change the dashboard language, use the English / فارسی selector.
 
-The active adapters cover Instagram, YouTube, Telegram, Google Drive, OpenAI, Anthropic, Gemini, Claude Code, ElevenLabs, fal, Hedra and Openverse. YouTube and Google Drive use Google Desktop OAuth. Instagram accepts a user token obtained through the Meta app. Claude Code uses the installed CLI and its own sign-in. An adapter with missing credentials stays unavailable until connected. Local records, playback downloads and exports work independently of providers.
+For publishing and media, start with [the visual setup guide](docs/connections.md) for Instagram and YouTube. The other providers use the same connection panel and have their own checklists and official links.
+
+The active adapters cover ChatGPT OAuth, Instagram, YouTube, Telegram, Google Drive, OpenAI, Anthropic, Gemini, Claude Code, ElevenLabs, fal, Hedra and Openverse. YouTube and Google Drive use Google Desktop OAuth. Instagram accepts a user token obtained through the Meta app. ChatGPT OAuth uses the [OpenAI open-source flow](https://developers.openai.com/siwc/token-sharing-open-source) for eligible plans. Anthropic account sign-in runs in the installed, unmodified Claude Code CLI. See [model connection setup](docs/connections.md#connect-a-text-model). An adapter with missing credentials stays unavailable until connected. Local records, playback downloads and exports work independently of providers.
 
 OpenMontage, Antigravity, Hostinger and Contabo have setup guides. The local dashboard does not run their project-specific automation. See [workflow coverage](docs/coverage.md) for the scope of this release.
 
@@ -44,4 +48,8 @@ OpenMontage, Antigravity, Hostinger and Contabo have setup guides. The local das
 npm test
 ```
 
-The tests run without account credentials using simulated upstream responses. They cover zero-credential startup, an isolated API authorization failure, approval replay prevention and the Google OAuth callback. Production and publishing with real accounts depend on provider permissions, account status and media requirements.
+The tests run without account credentials using simulated upstream responses. They cover zero-credential startup, an isolated API authorization failure, approval replay prevention the Google OAuth callback, and signed ChatGPT OAuth with token renewal and streamed Persian output. Production and publishing with real accounts depend on provider permissions, account status and media requirements.
+
+## License
+
+Created by cnatorabi. Licensed under [Apache License 2.0](LICENSE). Attribution is recorded in [NOTICE](NOTICE).

@@ -5,6 +5,7 @@ const prompt = input('prompt', 'Instructions and material', 'textarea');
 const ai = { label: 'Run text task', group: 'Production', approval: true, inputs: [task, prompt] };
 
 export const actions = {
+  'chatgpt.text': { ...ai, provider: 'chatgpt' },
   'openai.text': { ...ai, provider: 'openai' },
   'anthropic.text': { ...ai, provider: 'anthropic' },
   'gemini.text': { ...ai, provider: 'gemini' },

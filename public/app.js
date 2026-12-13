@@ -1,3 +1,4 @@
+import { guide, locale, setLocale, t } from './i18n.js';
 const screen = document.querySelector('#screen');
 const editor = document.querySelector('#editor');
 const notice = document.querySelector('#notice');
@@ -17,7 +18,7 @@ function element(tag, props = {}, ...children) {
   return el;
 }
 const div = (className, ...children) => element('div', { class: className }, ...children);
-const p = (text, className) => element('p', { class: className }, text);
+const p = (text, className) => element('p', { class: className, dir: 'auto' }, text);
 const link = (text, url, external = false) => {
   try {
     if (external && !['http:', 'https:'].includes(new URL(url).protocol)) return p(text);
@@ -27,12 +28,12 @@ const link = (text, url, external = false) => {
 const statusNames = {
   approval: 'Awaiting approval', complete: 'Complete', rejected: 'Declined', guide: 'Setup guide',
   authorize: 'OAuth required', configured: 'Configured', disconnected: 'Disconnected', connected: 'Connected',
-  error: 'Check connection', failed: 'Failed', running: 'Running', interrupted: 'Interrupted', scheduled: 'Scheduled', cancelled: 'Cancelled',
+  'choose-model': 'Model required', error: 'Check connection', failed: 'Failed', running: 'Running', interrupted: 'Interrupted', scheduled: 'Scheduled', cancelled: 'Cancelled',
 };
-function status(state) { return element('span', { class: 'status', 'data-state': state }, statusNames[state] || state); }
+function status(state) { return element('span', { class: 'status', 'data-state': state }, t(statusNames[state] || state)); }
 
 function say(message) {
-  notice.textContent = message;
+  notice.textContent = t(message);
   clearTimeout(timer);
   timer = setTimeout(() => { notice.textContent = ''; }, 5000);
 }
@@ -52,8 +53,8 @@ function guarded(fn) {
     }
   };
 }
-const button = (label, action, style) => element('button', { type: 'button', class: style, onclick: guarded(action) }, label);
-const submit = label => element('button', { type: 'submit', class: 'primary' }, label);
+const button = (label, action, style) => element('button', { type: 'button', class: style, onclick: guarded(action) }, t(label));
+const submit = label => element('button', { type: 'submit', class: 'primary' }, t(label));
 
 async function api(url, method = 'GET', values, headers) {
   const mutation = method !== 'GET';
@@ -69,16 +70,16 @@ async function api(url, method = 'GET', values, headers) {
 }
 
 function formField(name, label, type = 'text', value = '', options = [], required = false, placeholder = '') {
-  const props = { name, required, placeholder };
+  const props = { name, required, placeholder: t(placeholder), dir: type === 'select' ? undefined : 'auto' };
   let input;
   if (type === 'textarea') input = element('textarea', props, value);
   else if (type === 'select') {
     input = element('select', props, options.map(option => {
       const [id, text] = Array.isArray(option) ? option : [option, option];
-      return element('option', { value: id, selected: id === value }, text);
+      return element('option', { value: id, selected: id === value }, t(text));
     }));
   } else input = element('input', { ...props, type, value, autocomplete: type === 'password' ? 'new-password' : undefined });
-  return element('label', {}, label, input);
+  return element('label', {}, t(label), input);
 }
 function form(fields, onSubmit, label, additional) {
   return element('form', { class: 'stack', onsubmit: guarded(async event => {
@@ -87,10 +88,10 @@ function form(fields, onSubmit, label, additional) {
   }) }, fields, div('controls', submit(label), additional));
 }
 function page(title, description = '', action) {
-  return div('header', div('', element('h1', {}, title), description ? p(description, 'muted') : null), action);
+  return div('header', div('', element('h1', {}, t(title)), description ? p(t(description), 'muted') : null), action);
 }
-function section(title, ...content) { return element('section', {}, element('h2', {}, title), ...content); }
-function empty(message) { return div('panel', p(message, 'muted')); }
+function section(title, ...content) { return element('section', {}, element('h2', {}, t(title)), ...content); }
+function empty(message) { return div('panel', p(t(message), 'muted')); }
 
 const collectionFields = {
   items: [
@@ -117,7 +118,7 @@ function edit(collection, record = {}) {
   if (collection === 'items') {
     fields.splice(2, 0, formField('stage', 'Stage', 'select', record.stage || data.stages[0], data.stages));
     for (const sheet of record.recordings || []) recording(sheet);
-    fields.push(element('h3', {}, 'Recording sheets'), recordings, button('Add recording sheet', () => recording()));
+    fields.push(element('h3', {}, t('Recording sheets')), recordings, button('Add recording sheet', () => recording()));
   }
   const close = button('Cancel', () => editor.close());
   const controls = [close];
@@ -129,7 +130,7 @@ function edit(collection, record = {}) {
       await refresh();
     }, 'danger'));
   }
-  editor.replaceChildren(element('h2', {}, verb + ' ' + label), form(fields, async input => {
+  editor.replaceChildren(element('h2', {}, t(verb + ' ' + label)), form(fields, async input => {
     const values = Object.fromEntries(input);
     if (collection === 'items') {
       values.recordings = input.getAll('speaker').map((speaker, index) => ({ speaker, text: input.getAll('speech')[index] }));
@@ -148,7 +149,7 @@ function showCalendar() {
   return [page('Calendar', 'Plan videos, scripts and recording sheets.', button('Add video', () => edit('items'), 'primary')),
     rows.length ? div('grid', rows.map(item => div('panel stack',
       div('row spread', element('h3', {}, item.title), status(item.stage)),
-      p(item.date || 'Date unset', 'muted'), item.hook ? p(item.hook) : null,
+      p(item.date || t('Date unset'), 'muted'), item.hook ? p(item.hook) : null,
       button('Open video', () => edit('items', item))))) : empty('Add a video to start your calendar.')];
 }
 
@@ -166,9 +167,9 @@ function showToday() {
   const upcoming = data.items.filter(item => item.stage !== 'Published').sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   const [next, ...rest] = upcoming;
   return [page('Today', 'See what’s next and what’s waiting for you.'),
-    section('Next video', next ? div('panel hero', element('h3', {}, next.title), p(next.date || 'Date unset', 'muted'),
+    section('Next video', next ? div('panel hero', element('h3', {}, next.title), p(next.date || t('Date unset'), 'muted'),
       next.hook ? p(next.hook) : null, element('ol', { class: 'stage-list' },
-        data.stages.map(stage => element('li', { class: stage === next.stage ? 'active' : undefined }, stage))),
+        data.stages.map(stage => element('li', { class: stage === next.stage ? 'active' : undefined }, t(stage)))),
       button('Open video', () => edit('items', next))) : empty('No upcoming videos.'),
       rest.length ? div('panel stack', rest.slice(0, 3).map(item => div('row spread', item.title, status(item.stage)))) : null),
     section('Approvals', div('stack', renderRuns(data.runs.filter(run => run.status === 'approval')))),
@@ -181,14 +182,70 @@ function chooseSkill() {
   ]);
 }
 
+function textAssistant() {
+  const ready = data.providers.filter(provider =>
+    [...data.primaryProviders, 'gemini'].includes(provider.id) && ['configured', 'connected', 'error'].includes(provider.status));
+  const description = p(t('One OpenAI or Anthropic connection is enough for all text tasks.'), 'muted');
+  if (!ready.length) return section('Text assistant', div('panel stack', description,
+    link(t('Connect OpenAI or Anthropic'), '#connections')));
+  const fields = [
+    formField('provider', 'Provider', 'select', ready[0].id, ready.map(provider => [provider.id, provider.name]), true),
+    formField('task', 'Task', 'select', 'Draft', ['Draft', 'Rewrite', 'Brainstorm', 'Review']),
+    formField('prompt', 'Instructions and material', 'textarea', '', [], true),
+    chooseSkill(),
+    formField('item', 'Related video', 'select', '', [['', 'None'], ...data.items.map(item => [item.id, item.title])]),
+  ];
+  return section('Text assistant', div('panel stack', description, form(fields, async input => {
+    const { provider, item, skill, task, prompt } = Object.fromEntries(input);
+    const checklist = data.skills.find(entry => entry.id === skill);
+    const instructions = checklist ? checklist.text + '\n\n' + prompt : prompt;
+    await api('/api/runs', 'POST', { action: provider + '.text', item, language: locale, values: { task, prompt: instructions } });
+    say('Request added to approvals.');
+    await pollRuns();
+  }, 'Request approval')));
+}
+
+function chatGPTControls(provider) {
+  const url = '/api/connections/chatgpt';
+  async function authorize(account = '') {
+    const response = await api(url + '/authorize', 'POST', { account });
+    location.assign(response.url);
+  }
+  const selector = div('stack');
+  const active = provider.accounts.find(account => account.active);
+  return div('stack',
+    active ? p(t('Active account') + ' · ' + active.label) : null,
+    div('controls', button('Continue with ChatGPT', () => authorize(), 'primary'),
+      active ? button('Choose model', async () => {
+        const { models } = await api(url + '/models');
+        if (!models.length) throw new Error('No models are available for this ChatGPT workspace.');
+        selector.replaceChildren(form([formField('model', 'Working model', 'select', provider.model || models[0].id,
+          models.map(model => [model.id, model.label]), true)], async input => {
+          await api(url + '/model', 'POST', { model: input.get('model') });
+          await refresh('#connection-chatgpt');
+          say('Model saved.');
+        }, 'Save model'));
+      }) : null,
+      active ? button('Disconnect', async () => {
+        if (!window.confirm(locale === 'fa' ? 'اتصال ChatGPT قطع شود؟' : 'Disconnect ChatGPT?')) return;
+        const result = await api(url, 'DELETE');
+        await refresh('#connection-chatgpt');
+        say(result.revoked ? 'Connection disconnected.' : 'ChatGPT disconnected locally. Check ChatGPT settings to revoke remote access.');
+      }) : null),
+    provider.model ? p(t('Working model') + ' · ' + provider.model, 'muted') : null,
+    selector,
+    provider.accounts.length ? form([formField('account', 'Previously authorized accounts', 'select', active?.id || provider.accounts[0].id,
+      provider.accounts.map(account => [account.id, account.label]))], input => authorize(input.get('account')), 'Sign in again') : null);
+}
+
 function actionCards(group) {
-  const entries = Object.entries(data.actions).filter(([, action]) => action.group === group);
+  const entries = Object.entries(data.actions).filter(([id, action]) => action.group === group && !id.endsWith('.text'));
   return div('grid', entries.map(([id, action]) => {
     const provider = data.providers.find(row => row.id === action.provider);
     const ready = ['configured', 'connected', 'error'].includes(provider.status);
-    return element('details', { class: 'card' }, element('summary', {}, action.label),
+    return element('details', { class: 'card' }, element('summary', {}, t(action.label)),
       div('row spread', p(provider.name, 'muted'), status(provider.status)),
-      !ready ? link('Set up ' + provider.name, '#connection-' + provider.id)
+      !ready ? link(locale === 'fa' ? 'راه‌اندازی ' + provider.name : 'Set up ' + provider.name, '#connection-' + provider.id)
         : form(action.inputs.map(input => formField(input.name, input.label, input.type === 'asset' ? 'select' : input.type, '',
           input.type === 'asset' ? [['', 'Choose a video'], ...data.assets.filter(row => row.type.startsWith('video/')).map(row => [row.id, row.name])]
             : input.options, !input.label.endsWith('(optional)')))
@@ -197,8 +254,6 @@ function actionCards(group) {
           ])] : []).concat(action.inputs.some(input => input.name === 'prompt') ? [chooseSkill()] : []).concat(action.schedulable ? [formField('schedule', 'Schedule delivery (optional, local time)', 'datetime-local')] : []),
         async input => {
           const values = Object.fromEntries(input);
-          const checklist = data.skills.find(skill => skill.id === values.skill);
-          if (checklist) values.prompt = 'Checklist: ' + checklist.name + '\n' + checklist.text + '\n\n' + values.prompt;
           const run = await api('/api/runs', 'POST', { action: id, item: values.item, schedule: values.schedule ? new Date(values.schedule).toISOString() : '', values });
           say(run.status === 'approval' ? 'Request added to approvals.' : 'Request started.');
           await pollRuns();
@@ -207,7 +262,7 @@ function actionCards(group) {
 }
 
 function renderValue(value) {
-  if (value && typeof value === 'object' && value.id && value.type?.startsWith('audio/')) return link('Download narration', '/api/assets/' + value.id);
+  if (value && typeof value === 'object' && value.id && value.type?.startsWith('audio/')) return link(t('Download narration'), '/api/assets/' + value.id);
   if (Array.isArray(value) && value.some(item => item.url && item.license)) {
     return element('ul', {}, value.map(item => element('li', {}, link(item.title || 'Source', item.url, true), p(item.attribution || item.license))));
   }
@@ -220,9 +275,9 @@ function renderRuns(runs) {
     const action = data.actions[run.action];
     const provider = data.providers.find(entry => entry.id === action.provider);
     const item = data.items.find(row => row.id === run.item);
-    return element('div', { class: 'panel stack', 'data-run': run.id }, div('row spread', element('h3', {}, action.label), status(run.status)),
-      p([provider.name, item?.title, new Date(run.started).toLocaleString()].filter(Boolean).join(' · '), 'muted'),
-      run.schedule ? p('Delivery time · ' + new Date(run.schedule).toLocaleString(), 'muted') : null,
+    return element('div', { class: 'panel stack', 'data-run': run.id }, div('row spread', element('h3', {}, t(action.label)), status(run.status)),
+      p([provider.name, item?.title, new Date(run.started).toLocaleString(locale === 'fa' ? 'fa-IR' : undefined)].filter(Boolean).join(' · '), 'muted'),
+      run.schedule ? p(t('Delivery time') + ' · ' + new Date(run.schedule).toLocaleString(locale === 'fa' ? 'fa-IR' : undefined), 'muted') : null,
       run.status === 'scheduled' ? button('Cancel delivery', async () => {
         await api('/api/runs/' + run.id + '/cancel', 'POST');
         await pollRuns();
@@ -236,7 +291,7 @@ function renderRuns(runs) {
           else await pollRuns();
         }, choice === 'approve' ? 'primary' : undefined))),
       ] : null,
-      run.result !== undefined ? element('details', {}, element('summary', {}, 'Result'), renderValue(run.result),
+      run.result !== undefined ? element('details', {}, element('summary', {}, t('Result')), renderValue(run.result),
         run.result?.usage ? renderValue(run.result.usage) : null) : null);
   });
 }
@@ -247,7 +302,7 @@ function history() {
 
 function assetsPanel() {
   return section('Workspace media', div('panel stack',
-    form([element('label', {}, 'Upload a video (up to 250 MiB)', element('input', {
+    form([element('label', {}, t('Upload a video (up to 250 MiB)'), element('input', {
       type: 'file', name: 'file', required: true, accept: 'video/mp4,video/quicktime,video/webm',
     }))], async input => {
       const file = input.get('file');
@@ -259,15 +314,15 @@ function assetsPanel() {
       say('Video added.');
     }, 'Upload'),
     data.assets.length ? element('ul', {}, data.assets.map(asset => element('li', {},
-      link(asset.name, '/api/assets/' + asset.id), ' · ' + (asset.size / 1048576).toFixed(1) + ' MiB'))) : p('No media uploaded.', 'muted')));
+      link(asset.name, '/api/assets/' + asset.id), ' · ' + (asset.size / 1048576).toFixed(1) + ' MiB'))) : p(t('No media uploaded.'), 'muted')));
 }
 
 function showProduction() {
   return [page('Production', 'Manage recordings and submit optional model and media tasks.'),
     section('Recording sheets', recordingCards(data.items)),
-    section('Production tasks', actionCards('Production')),
+    textAssistant(), section('Production tasks', actionCards('Production')),
     section('Production checklists', div('grid', data.skills.map(skill =>
-      element('details', { class: 'card' }, element('summary', {}, skill.name), element('pre', {}, skill.text))))),
+      element('details', { class: 'card' }, element('summary', {}, t(skill.name)), element('pre', {}, skill.text))))),
     assetsPanel(), history()];
 }
 function showPublishing() {
@@ -277,16 +332,16 @@ function showPublishing() {
 function showInsights() {
   return [page('Insights', 'Compare posts with similar posts within 30 days.', button('Add metric', () => edit('metrics'), 'primary')),
     section('Local metrics', data.metrics.length ? div('grid', data.metrics.map(metric => div('panel stack', element('h3', {}, metric.title),
-      p([metric.date, metric.type, metric.reach.toLocaleString() + ' reach'].join(' · '), 'muted'),
-      p(metric.ratio === null ? 'Waiting for four nearby posts of the same type.' :
-        metric.ratio + '× median · ' + metric.signal + ' · ' + metric.peers + ' peers'),
+      p([metric.date, metric.type, metric.reach.toLocaleString(locale === 'fa' ? 'fa-IR' : undefined) + (locale === 'fa' ? ' دسترسی' : ' reach')].join(' · '), 'muted'),
+      p(metric.ratio === null ? t('Waiting for four nearby posts of the same type.') :
+        metric.ratio + (locale === 'fa' ? '× میانه · ' : '× median · ') + t(metric.signal) + ' · ' + metric.peers + (locale === 'fa' ? ' پست' : ' peers')),
       button('Edit metric', () => edit('metrics', metric))))) : empty('Add a post’s date, media type and reach to start a comparison.')),
     section('Connected analytics', actionCards('Insights')), history()];
 }
 function showSources() {
   return [page('Sources', 'Collect references and track media attribution.', button('Add source', () => edit('sources'), 'primary')),
     section('Saved sources', data.sources.length ? div('grid', data.sources.map(source => div('panel stack',
-      element('h3', {}, source.title), source.url ? link('Open source', source.url, true) : null,
+      element('h3', {}, source.title), source.url ? link(t('Open source'), source.url, true) : null,
       source.notes ? p(source.notes) : null, button('Edit source', () => edit('sources', source))))) : empty('Add a source to your workspace.')),
     section('Media search', actionCards('Sources')), history()];
 }
@@ -297,29 +352,40 @@ function connectionCard(provider) {
   const configured = provider.status !== 'disconnected';
   const details = element('details', { class: 'card', open: location.hash === '#connection-' + id, id: 'connection-' + id },
     element('summary', {}, provider.name), div('stack',
-      div('row spread', p(provider.mode + ' · ' + provider.feature, 'muted'), status(provider.status)),
-      provider.diagnostic ? p(provider.diagnostic) : null,
-      element('ol', { class: 'steps' }, provider.steps.map(step => element('li', {},
+      div('row spread', p(t(provider.mode) + ' · ' + t(provider.feature), 'muted'), status(provider.status)),
+      provider.diagnostic ? p(t(provider.diagnostic)) : null,
+      element('ol', { class: 'steps' }, guide(provider).map(step => element('li', {},
         element('h3', {}, step.title), p(step.text)))),
-      div('controls', link('Open provider setup', provider.console, true), link('Official documentation', provider.docs, true)),
-      provider.guideOnly ? null : form(provider.fields.map(field => formField(field.name, field.label, field.secret ? 'password' : 'text',
+      div('controls', provider.console ? link(t('Open provider setup'), provider.console, true) : null,
+        link(t('Official documentation'), provider.docs, true)),
+      provider.id === 'chatgpt' ? chatGPTControls(provider) : null,
+      provider.id === 'claude-code' ? div('controls', element('code', { dir: 'ltr' }, 'claude auth login'),
+        button('Copy terminal command', async () => {
+          await navigator.clipboard.writeText('claude auth login');
+          say('Command copied.');
+        }),
+        button('Test connection', async () => {
+          say((await api(url + '/test', 'POST')).message);
+          await refresh('#connection-claude-code');
+        }, 'primary')) : null,
+      provider.guideOnly || ['chatgpt', 'claude-code'].includes(id) ? null : form(provider.fields.map(field => formField(field.name, field.label, field.secret ? 'password' : 'text',
         provider.settings[field.name] || '', [], !provider.saved.includes(field.name), provider.saved.includes(field.name) ? 'Saved' : '')),
       async input => {
         await api(url, 'POST', Object.fromEntries(input));
         await refresh('#connection-' + id);
         say('Connection settings saved.');
       }, provider.fields.length ? 'Save settings' : 'Enable'),
-      configured && !provider.guideOnly ? div('controls',
+      configured && !provider.guideOnly && id !== 'chatgpt' ? div('controls',
         provider.mode === 'Google OAuth' ? button('Authorize with Google', async () => {
           const response = await api(url + '/authorize', 'POST');
           location.assign(response.url);
         }, 'primary') : null,
-        provider.status !== 'authorize' ? button('Test connection', async () => {
+        provider.status !== 'authorize' && id !== 'claude-code' ? button('Test connection', async () => {
           try { say((await api(url + '/test', 'POST')).message); }
           finally { await refresh('#connection-' + id); }
         }) : null,
         button('Disconnect', async () => {
-          if (!window.confirm('Remove this connection from the dashboard?')) return;
+          if (!window.confirm(locale === 'fa' ? 'اتصال از داشبورد حذف شود؟' : 'Remove this connection from the dashboard?')) return;
           await api(url, 'DELETE');
           await refresh('#connection-' + id);
           say('Connection disconnected.');
@@ -328,15 +394,41 @@ function connectionCard(provider) {
 }
 
 function showConnections() {
+  const first = data.primaryProviders.map(id => data.providers.find(provider => provider.id === id));
+  const rest = data.providers.filter(provider => !data.primaryProviders.includes(provider.id));
   return [page('Connections', 'Set up only the services your workflow uses.'),
-    [...new Set(data.providers.map(row => row.group))].map(group => section(group,
-      div('stack', data.providers.filter(row => row.group === group).map(connectionCard))))];
+    section('OpenAI and Anthropic', p(t('One OpenAI or Anthropic connection is enough for all text tasks.'), 'muted'),
+      div('stack', first.map(connectionCard))),
+    [...new Set(rest.map(row => row.group))].map(group => section(group === 'Models' ? 'Other models' : group,
+      div('stack', rest.filter(row => row.group === group).map(connectionCard))))];
 }
 
 const views = {
   today: showToday, calendar: showCalendar, production: showProduction, publishing: showPublishing,
   insights: showInsights, sources: showSources, connections: showConnections,
 };
+const languageSelect = document.querySelector('#language');
+const navigation = [...document.querySelectorAll('nav a')].map(node => [node, node.textContent]);
+function applyLanguage() {
+  document.documentElement.lang = locale;
+  document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+  document.title = t('Creator Workflow');
+  document.querySelector('.brand').textContent = t('Creator Workflow');
+  document.querySelector('.export').textContent = t('Export records');
+  document.querySelector('.footer a').textContent = t('Apache-2.0');
+  document.querySelector('nav').setAttribute('aria-label', t('Workspace'));
+  languageSelect.value = locale;
+  for (const [node, name] of navigation) node.textContent = t(name);
+}
+languageSelect.addEventListener('change', event => {
+  const open = document.querySelector('.card[id][open]')?.id;
+  setLocale(event.target.value);
+  applyLanguage();
+  if (editor.open) editor.close();
+  if (data) render(open ? '#' + open : undefined);
+});
+applyLanguage();
+
 function render(hash = location.hash) {
   const view = hash.slice(1);
   current = view.startsWith('connection-') ? 'connections' : Object.hasOwn(views, view) ? view : 'today';
@@ -376,7 +468,13 @@ try {
   await refresh();
   const oauth = new URL(location.href).searchParams.get('oauth');
   if (oauth) {
-    say(oauth === 'connected' ? 'Google account authorized.' : 'Google authorization failed. Check your settings and try again.');
+    const messages = {
+      connected: 'Google account authorized.',
+      retry: 'Google authorization failed. Check your settings and try again.',
+      'chatgpt-connected': 'ChatGPT account authorized. Choose a model.',
+      'chatgpt-retry': 'ChatGPT authorization failed. Check plan access and try again.',
+    };
+    if (Object.hasOwn(messages, oauth)) say(messages[oauth]);
     historyReplace();
   }
   setInterval(() => {

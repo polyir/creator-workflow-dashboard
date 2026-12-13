@@ -4,7 +4,7 @@ const key = [secret('key', 'API key')];
 const google = [field('clientId', 'Desktop OAuth client ID'), secret('clientSecret', 'Desktop OAuth client secret')];
 const setup = (title, text) => ({ title, text });
 
-export const providers = [
+const catalog = [
   {
     id: 'instagram', name: 'Instagram', group: 'Publishing', mode: 'Access token', fields: [secret('key', 'Instagram user access token')],
     feature: 'Account check, recent media and Reel publishing',
@@ -49,13 +49,23 @@ export const providers = [
     ],
   },
   {
-    id: 'openai', name: 'OpenAI', group: 'Models', mode: 'API key', fields: [...key, field('model', 'Model ID')],
+    id: 'chatgpt', name: 'OpenAI · ChatGPT', group: 'Models', mode: 'ChatGPT OAuth', fields: [],
+    feature: 'Draft, rewrite, brainstorm and review',
+    docs: 'https://developers.openai.com/siwc/token-sharing-open-source',
+    steps: [
+      setup('Sign in with ChatGPT', 'Choose Continue with ChatGPT and sign in on OpenAI’s site.'),
+      setup('Allow plan usage', 'Choose the workspace and approve plan usage. Your available models and limits depend on that workspace.'),
+      setup('Choose a model', 'Select a model from your account’s list, then open Production and start a text task.'),
+    ],
+  },
+  {
+    id: 'openai', name: 'OpenAI · API', group: 'Models', mode: 'API key', fields: [...key, field('model', 'Model ID')],
     feature: 'Draft, rewrite, brainstorm and review',
     docs: 'https://developers.openai.com/api/docs/quickstart', console: 'https://platform.openai.com/api-keys',
     steps: [setup('Open a project', 'In the API dashboard, select a project with billing and access to your model.'), setup('Create a key', 'Open API keys, create a project key and copy it. Choose a model ID available in the project.'), setup('Test the account', 'Save the key and model ID. Test connection checks the configured model without generating text.')],
   },
   {
-    id: 'anthropic', name: 'Anthropic', group: 'Models', mode: 'API key', fields: [...key, field('model', 'Model ID')],
+    id: 'anthropic', name: 'Anthropic · API', group: 'Models', mode: 'API key', fields: [...key, field('model', 'Model ID')],
     feature: 'Draft, rewrite, brainstorm and review',
     docs: 'https://platform.claude.com/docs/en/api/overview', console: 'https://platform.claude.com/settings/keys',
     steps: [setup('Select a workspace', 'Open Claude Console and select a workspace with API billing.'), setup('Create an API key', 'Open API keys and copy a new key. Use a model ID listed for your workspace.'), setup('Test the account', 'Save your settings and test the configured model.')],
@@ -67,10 +77,10 @@ export const providers = [
     steps: [setup('Select a project', 'Open Google AI Studio and select an eligible Cloud project.'), setup('Create a key', 'Create a Gemini API key and copy it. Choose a generateContent-capable model ID.'), setup('Test the account', 'Save the settings and run Test connection.')],
   },
   {
-    id: 'claude-code', name: 'Claude Code', group: 'Models', mode: 'Local CLI login', fields: [],
+    id: 'claude-code', name: 'Anthropic · Claude Code', group: 'Models', mode: 'Native OAuth via CLI', fields: [],
     feature: 'Text jobs using the installed Claude CLI and its signed-in account',
     docs: 'https://code.claude.com/docs/en/headless', console: 'https://code.claude.com/docs/en/setup',
-    steps: [setup('Install Claude Code', 'Follow the official setup for your OS and make the claude executable available in PATH.'), setup('Sign in locally', 'Run claude in your terminal and complete the official sign-in flow. The CLI manages its own sign-in credentials.'), setup('Enable and check', 'Enable the adapter here. Test connection checks for the CLI. A text run checks the active authorization.')],
+    steps: [setup('Install Claude Code', 'Follow the official setup for your OS and make the claude executable available in PATH.'), setup('Sign in locally', 'Run claude auth login in your terminal and complete the provider’s browser sign-in. The CLI manages the account credentials.'), setup('Enable and check', 'Use Test connection here to check the installed CLI and its current sign-in.')],
   },
   {
     id: 'elevenlabs', name: 'ElevenLabs', group: 'Media', mode: 'API key', fields: key,
@@ -112,4 +122,6 @@ export const providers = [
   })),
 ];
 
-export const byId = Object.fromEntries(providers.map(provider => [provider.id, provider]));
+export const byId = Object.fromEntries(catalog.map(provider => [provider.id, provider]));
+export const primaryProviders = ['chatgpt', 'claude-code', 'openai', 'anthropic'];
+export const providers = [...primaryProviders.map(id => byId[id]), ...catalog.filter(provider => !primaryProviders.includes(provider.id))];

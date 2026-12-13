@@ -134,3 +134,54 @@ test('an approved delivery can be scheduled and canceled without sending it', as
   const workspace = await (await get('/api/workspace')).json();
   assert.equal(workspace.runs[0].status, 'cancelled');
 });
+
+test('ChatGPT registration validates signed identity, refreshes securely, and streams one Persian text task', async t => {
+  const { get, mutation } = await startup(t);
+  const workspace = () => get('/api/workspace').then(response => response.json());
+  const start = async (account = '') => {
+    const response = await mutation('/api/connections/chatgpt/authorize', { account });
+    assert.equal(response.status, 200);
+    return new URL((await response.json()).url);
+  };
+  const callback = (url, bad = false) => {
+    const params = new URLSearchParams({
+      code: url.searchParams.get('nonce') + (bad ? '.bad' : ''),
+      state: url.searchParams.get('state'), client_id: 'oaiapp_mock_dashboard',
+    });
+    return '/oauth/chatgpt?' + params;
+  };
+  const first = await start();
+  assert.equal(first.origin, 'https://auth.openai.com');
+  assert.equal(first.searchParams.get('client_id'), 'dynamic_agent_client');
+  assert.equal(first.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(first.searchParams.get('scope').includes('chatgpt.tokens.use.direct'));
+  assert.match((await get(callback(first, true))).headers.get('location'), /chatgpt-retry/);
+  const second = await start();
+  assert.equal(second.searchParams.get('ext_agent_host_id'), first.searchParams.get('ext_agent_host_id'));
+  assert.match((await get(callback(second))).headers.get('location'), /chatgpt-connected/);
+  assert.match((await get(callback(second))).headers.get('location'), /chatgpt-retry/);
+  const current = await workspace();
+  assert.equal(current.providers[0].status, 'choose-model');
+  assert.equal(current.providers[0].accounts[0].label, 'test@example.invalid');
+  assert.doesNotMatch(JSON.stringify(current), /simulated-chatgpt|id_token/);
+  assert.equal((await start('oaiapp_mock_dashboard')).searchParams.get('client_id'), 'oaiapp_mock_dashboard');
+  assert.deepEqual((await (await get('/api/connections/chatgpt/models')).json()).models, [{ id: 'mock-plan-model', label: 'Plan model' }]);
+  assert.equal((await mutation('/api/connections/chatgpt/model', { model: 'hidden' })).status, 400);
+  assert.equal((await mutation('/api/connections/chatgpt/model', { model: 'mock-plan-model' })).status, 200);
+  const queued = await mutation('/api/runs', {
+    action: 'chatgpt.text', language: 'fa', values: { task: 'Draft', prompt: 'متن نمونه' },
+  });
+  assert.equal(queued.status, 202);
+  const run = await queued.json();
+  assert.equal(run.status, 'approval');
+  await mutation('/api/runs/' + run.id + '/approve', {});
+  let completed;
+  for (let step = 0; step < 30; step += 1) {
+    completed = (await workspace()).runs[0];
+    if (completed.status !== 'running') break;
+    await wait(25);
+  }
+  assert.equal(completed.result?.text, 'سلام');
+  assert.equal((await (await mutation('/api/connections/chatgpt', {}, 'DELETE')).json()).revoked, true);
+  assert.equal((await workspace()).providers[0].status, 'disconnected');
+});

@@ -2,6 +2,14 @@
 
 Open **Connections** in the dashboard. Each provider has a numbered setup flow, an official console link, an official reference and the corresponding settings. Save a provider once, then test it from the same card. You can start with one service and add others when needed.
 
+## Connect a text model
+
+**OpenAI · ChatGPT.** Select **Continue with ChatGPT**, sign in on OpenAI’s authorization page, and grant plan access for the selected workspace. Back in Connections, choose an available model. This path uses OpenAI’s [official local OAuth flow for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source). The workspace’s plan determines eligible models and limits.
+
+**Anthropic · Claude Code.** [Install the native CLI](https://code.claude.com/docs/en/setup), run `claude auth login` in your terminal, and finish signing in through Anthropic. Return to Connections and press **Test connection**. The dashboard calls the installed CLI for approved text tasks. Anthropic handles sign-in and holds the credentials. To disconnect the CLI account itself, use `claude auth logout`. Anthropic’s [authentication terms](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) describe the distinction between native Claude Code sign-in and third-party apps.
+
+**OpenAI or Anthropic API.** Select the corresponding API card, enter your own key and model ID, and test the connection. After connecting any one of these options, open **Production → Text assistant** for drafting, rewriting, brainstorming or review.
+
 ## Instagram
 
 ![Dashboard Instagram setup showing the Meta app, account authorization and token fields](images/instagram-setup.png)

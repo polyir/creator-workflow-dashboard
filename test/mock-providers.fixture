@@ -1,8 +1,51 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const issuer = 'https://auth.openai.com';
+const jwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'mock-test-only', alg: 'RS256' };
+const oauthClient = 'oaiapp_mock_dashboard';
+function tokenFor(nonce, client) {
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: jwk.kid })).toString('base64url');
+  const body = Buffer.from(JSON.stringify({
+    sub: 'test-profile', email: 'test@example.invalid', email_verified: true,
+    iss: issuer, aud: client, nonce, exp: Math.floor(Date.now() / 1000) + 3600,
+  })).toString('base64url');
+  const message = header + '.' + body;
+  return message + '.' + sign('RSA-SHA256', Buffer.from(message), pair.privateKey).toString('base64url');
+}
+
 const original = globalThis.fetch;
 let openAIRequests = 0;
 
 globalThis.fetch = async (input, options) => {
   const url = new URL(input);
+  if (url.hostname === 'auth.openai.com') {
+    if (url.pathname === '/.well-known/openid-configuration') return Response.json({
+      issuer, jwks_uri: issuer + '/keys', revocation_endpoint: issuer + '/revoke',
+    });
+    if (url.pathname === '/keys') return Response.json({ keys: [jwk] });
+    if (url.pathname === '/revoke') return new Response(null, { status: 200 });
+    if (url.pathname === '/api/accounts/oauth/token') {
+      const body = options.body;
+      if (body.get('client_id') !== oauthClient || body.get('resource') !== 'https://api.openai.com/v1' ||
+        (body.get('grant_type') === 'authorization_code' && !body.get('code_verifier'))) return Response.json({}, { status: 400 });
+      const [nonce, audience] = (body.get('code') || '').split('.');
+      return Response.json({
+        access_token: 'simulated-chatgpt-access', refresh_token: 'simulated-chatgpt-refresh', token_type: 'Bearer',
+        expires_in: nonce ? 30 : 3600, scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
+        ...(nonce ? { id_token: tokenFor(nonce, audience === 'bad' ? 'other-app' : oauthClient) } : {}),
+      });
+    }
+  }
+  if (url.hostname === 'api.openai.com' && options?.headers?.Authorization === 'Bearer simulated-chatgpt-access') {
+    if (url.pathname === '/v1/models') return Response.json({
+      models: [{ visibility: 'list', slug: 'mock-plan-model', display_name: 'Plan model' }, { visibility: 'hidden', slug: 'hidden' }],
+    });
+    const payload = JSON.parse(options.body);
+    if (url.pathname !== '/v1/responses' || !payload.stream || payload.store || payload.model !== 'mock-plan-model' ||
+      !payload.input[0].content.includes('Respond in Persian')) return Response.json({}, { status: 400 });
+    return new Response('data: {"type":"response.output_text.delta","delta":"سلام"}\n\ndata: {"type":"response.completed","response":{"usage":{"output_tokens":1}}}\n\n',
+      { headers: { 'Content-Type': 'text/event-stream' } });
+  }
   if (url.hostname === 'api.openai.com') {
     if (url.pathname.startsWith('/v1/models/')) return Response.json({ id: 'fake-model' });
     if (url.pathname === '/v1/responses') {
