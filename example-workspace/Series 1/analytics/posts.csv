@@ -1,0 +1,4 @@
+analysis_date,media_id,published_at,age_days,checkpoint,type,episode,short_id,hook_variant,phase,anchor,hook_format,hook_text,duration_s,reach,views,likes,comments,shares,saves,avg_watch_s,skip_rate,share_per_reach,save_per_reach,permalink,collab
+2026-12-22,1000,2026-11-05,47,7d,reel,,A1,-,,,question,Sample hook,45,1800,2340,100,15,30,45,14,0.4,0.016,0.025,,no
+2026-12-22,1001,2026-11-18,34,7d,reel,,A2,-,,,question,Sample hook,45,5400,7020,300,45,90,135,14,0.4,0.016,0.025,,no
+2026-12-22,1002,2026-12-12,10,7d,reel,,E1,-,,,question,Sample hook,45,2600,3380,144,21,43,65,14,0.4,0.016,0.025,,no

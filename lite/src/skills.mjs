@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-const read = path => readFile(new URL('../skills/' + path, import.meta.url), 'utf8');
+const read = path => readFile(new URL('../../skills/' + path, import.meta.url), 'utf8');
 const { groups } = JSON.parse(await read('catalog.json'));
 
 export const skills = await Promise.all(groups.flatMap(group => group.skills.map(async skill => ({

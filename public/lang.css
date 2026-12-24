@@ -1,0 +1,9 @@
+/* The language switch, and what changes when the page reads left to right. */
+.lang-switch { position: fixed; inset-inline-end: 14px; bottom: 14px; z-index: 40; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  font: 600 12px/1.4 var(--font); color: var(--text-2, #c9ccd3); background: var(--surface-2, #1b1e25); border: 1px solid var(--line, #2b2f38); }
+.lang-switch:hover { border-color: var(--accent-hi, #ff9d5c); }
+html[dir="ltr"] .ic-chevron-left, html[dir="ltr"] .ic-chevron-right, html[dir="ltr"] .ic-arrow-left, html[dir="ltr"] .ic-arrow-right, html[dir="ltr"] .ic-send { transform: scaleX(-1); }
+html[dir="ltr"] .qhead .pos.fa, html[dir="ltr"] .ev .lbl.fa, html[dir="ltr"] .ev.lg { direction: ltr; }
+html[dir="ltr"] .sg .tx, html[dir="ltr"] .sg .tt, html[dir="ltr"] .sg-list li > span[dir="auto"] { text-align: start; }
+/* The Persian solar calendar is shown only in Persian. */
+html[lang="en"] .dn .j, html[lang="en"] #calendar .sec-h .sub { display: none; }

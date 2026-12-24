@@ -1,5 +1,7 @@
 # Connect an account
 
+These connections belong to the lite app (`npm run lite`).
+
 Open **Connections** in the dashboard. Each provider has a numbered setup flow, an official console link, an official reference and the corresponding settings. Save a provider once, then test it from the same card. You can start with one service and add others when needed.
 
 ## Connect a text model

@@ -188,7 +188,7 @@ test('ChatGPT registration validates signed identity, refreshes securely, and st
 
 test('every catalog skill loads with its body and without front matter', async () => {
   const { skills } = await import('../src/skills.mjs');
-  const catalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'));
+  const catalog = JSON.parse(await readFile(new URL('../../skills/catalog.json', import.meta.url), 'utf8'));
   assert.equal(skills.length, catalog.groups.flatMap(group => group.skills).length);
   assert.equal(new Set(skills.map(skill => skill.id)).size, skills.length);
   for (const skill of skills) {

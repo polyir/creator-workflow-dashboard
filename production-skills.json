@@ -1,0 +1,209 @@
+{
+  "_note": "Skills offered in the production window. id = skill name, dir = folder holding SKILL.md (installed copy first, then the bundled skills/). always = locked on.",
+  "groups": [
+    {
+      "label": "روند و دانش تولید",
+      "skills": [
+        {
+          "id": "openmontage",
+          "dir": "openmontage",
+          "label": "OpenMontage",
+          "desc": "کار با پلتفرم تولید OpenMontage بدون نوشتن کلید در فایل."
+        },
+        {
+          "id": "ai-video-production",
+          "dir": "ai-video-production",
+          "label": "دانش تولید ویدیو",
+          "desc": "متن، صدا، ویدیو، لیپ‌سینک، Remotion، مسترینگ، QC و تحلیل."
+        },
+        {
+          "id": "explainer-craft",
+          "dir": "explainer-craft",
+          "label": "قواعد ساخت توضیحی",
+          "desc": "قواعد نریشن، شات و بازبینی ویدیوی توضیحی."
+        },
+        {
+          "id": "vox-explainer",
+          "dir": "vox-explainer",
+          "label": "فیلم توضیحی وُکس‌وار",
+          "desc": "ساخت کل ویدیو در زبان کلاژ کاغذی."
+        }
+      ]
+    },
+    {
+      "label": "سبک تصویری و موشن",
+      "skills": [
+        {
+          "id": "lemo-opuscar",
+          "dir": "lemo-opuscar",
+          "label": "Lemo-Opuscar",
+          "desc": "فیلم کدی در سبک‌های کتابخانهٔ Lemo-Opuscar."
+        },
+        {
+          "id": "collage-broll-explainers",
+          "dir": "collage-broll-explainers",
+          "label": "B-roll کلاژ کاغذی",
+          "desc": "کلاژ هاف‌تون برای یک جملهٔ مفهومی با تأیید مرحله‌ای."
+        },
+        {
+          "id": "hand-drawn-explainer",
+          "dir": "hand-drawn-explainer",
+          "label": "توضیحی دست‌کش",
+          "desc": "تصویر خط‌به‌خط هم‌زمان با راوی کشیده می‌شود؛ با کیت."
+        },
+        {
+          "id": "effekseer",
+          "dir": "effekseer",
+          "label": "افکت ذره‌ای Effekseer",
+          "desc": "درخشش، جرقه و پرتو داخل Remotion."
+        },
+        {
+          "id": "shot-recipes",
+          "dir": "shot-recipes",
+          "label": "کارت‌های شات",
+          "desc": "واژگان حرکت کدی، طراحی صدا و همگامی با ضرب."
+        },
+        {
+          "id": "animate",
+          "dir": "animate",
+          "label": "موشن‌دیزاین CoDesign",
+          "desc": "متحرک کردن طراحی CoDesign."
+        },
+        {
+          "id": "infographic-and-data-viz",
+          "dir": "infographic-and-data-viz",
+          "label": "اینفوگرافیک و نمودار",
+          "desc": "عدد و داده روی تصویر."
+        },
+        {
+          "id": "scripting-and-storyboarding",
+          "dir": "scripting-and-storyboarding",
+          "label": "استوری‌بورد",
+          "desc": "شات‌لیست و قاب‌بندی صحنه‌ها."
+        }
+      ]
+    },
+    {
+      "label": "پرامپت‌نویسی",
+      "skills": [
+        {
+          "id": "ai-prompting",
+          "dir": "ai-prompting",
+          "label": "دانش پرامپت‌نویسی",
+          "desc": "خلاصهٔ راهنماهای رسمی مدل‌های ویدیو، تصویر و صدا."
+        },
+        {
+          "id": "visual-video",
+          "dir": "visual-video",
+          "label": "کارگردان پرامپت ویدیو",
+          "desc": "دراماتورژی، استوری‌بورد و پرامپت ویدیو."
+        },
+        {
+          "id": "visual-image",
+          "dir": "visual-image",
+          "label": "پرامپت تصویر حرفه‌ای",
+          "desc": "پرامپت Nano Banana و GPT Image."
+        },
+        {
+          "id": "seedance2-prompting",
+          "dir": "seedance2-prompting",
+          "label": "Seedance 2.0",
+          "desc": "سیستم ارجاع و پرامپت زمان‌بندی‌شده."
+        },
+        {
+          "id": "seedance-25-prompting",
+          "dir": "seedance-25-prompting",
+          "label": "Seedance 2.5",
+          "desc": "پرامپت تولیدی Seedance 2.5."
+        }
+      ]
+    },
+    {
+      "label": "تصویر و ویدیوی مولد",
+      "skills": [
+        {
+          "id": "ai-video",
+          "dir": "ai-video",
+          "label": "ویدیوی مولد (عمومی)",
+          "desc": "انتخاب مدل و نوشتن بریف."
+        },
+        {
+          "id": "kling",
+          "dir": "kling",
+          "label": "Kling",
+          "desc": "پرامپت‌نویسی Kling."
+        },
+        {
+          "id": "veo-3",
+          "dir": "veo-3",
+          "label": "Veo 3",
+          "desc": "پرامپت‌نویسی Veo."
+        },
+        {
+          "id": "flux",
+          "dir": "flux",
+          "label": "FLUX",
+          "desc": "تصویر با FLUX."
+        },
+        {
+          "id": "nano-banana",
+          "dir": "nano-banana",
+          "label": "Nano Banana",
+          "desc": "ساخت و ویرایش تصویر."
+        },
+        {
+          "id": "image-prompt",
+          "dir": "image-prompt",
+          "label": "پرامپت تصویر",
+          "desc": "پرامپت عمومی تصویر."
+        }
+      ]
+    },
+    {
+      "label": "صدا و موسیقی",
+      "skills": [
+        {
+          "id": "ai-voiceover",
+          "dir": "ai-voiceover",
+          "label": "صداگذاری",
+          "desc": "نوشتن و کارگردانی نریشن."
+        },
+        {
+          "id": "ai-music-and-sound",
+          "dir": "ai-music-and-sound",
+          "label": "موسیقی و صدا",
+          "desc": "انتخاب و ساخت موسیقی و افکت."
+        }
+      ]
+    },
+    {
+      "label": "تدوین، زیرنویس و کاور",
+      "skills": [
+        {
+          "id": "video-use",
+          "dir": "video-use",
+          "label": "تدوین گفت‌وگومحور",
+          "desc": "برش، رنگ و زیرنویس فوتیج واقعی."
+        },
+        {
+          "id": "captions-and-clipping",
+          "dir": "captions-and-clipping",
+          "label": "زیرنویس و کلیپ",
+          "desc": "زیرنویس سوخته و برش."
+        },
+        {
+          "id": "thumbnail-design",
+          "dir": "thumbnail-design",
+          "label": "طراحی کاور",
+          "desc": "کاور و تامبنیل."
+        },
+        {
+          "id": "video-thumbnail-template",
+          "dir": "video-thumbnail-template",
+          "label": "قالب کاور CoDesign",
+          "desc": "کاور از قالب ثابت."
+        }
+      ]
+    }
+  ]
+}

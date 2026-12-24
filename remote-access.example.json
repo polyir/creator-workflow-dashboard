@@ -1,0 +1,8 @@
+{
+  "hosts": [
+    "my-machine:4747"
+  ],
+  "logins": [
+    "you@example.com"
+  ]
+}

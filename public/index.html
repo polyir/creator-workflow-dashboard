@@ -1,44 +1,217 @@
 <!doctype html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Creator Workflow</title>
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Creator Studio · داشبورد</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="app.css" />
+  <link rel="stylesheet" href="assist.css" />
+  <link rel="stylesheet" href="extras.css" />
+  <link rel="stylesheet" href="wish.css" />
+  <link rel="stylesheet" href="signals.css" />
+  <link rel="stylesheet" href="lang.css" />
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar">
-      <div class="brand">Creator Workflow</div>
-      <nav aria-label="Workspace">
-        <a href="#today">Today</a>
-        <a href="#calendar">Calendar</a>
-        <a href="#production">Production</a>
-        <a href="#publishing">Publishing</a>
-        <a href="#insights">Insights</a>
-        <a href="#sources">Sources</a>
-        <a href="#connections">Connections</a>
+  <div class="chrome">
+    <header class="hdr">
+      <div class="brand" id="brand" title="در حال اتصال…">
+        <div class="brand-mark">CS<span class="live" id="live" aria-label="در حال اتصال"></span></div>
+        <div class="brand-name">Creator <span>Studio</span></div>
+      </div>
+
+      <nav class="ribbon anchor" aria-label="ترتیب انتشار">
+        <span class="lbl">ترتیب انتشار</span>
+        <span class="ribbon-chips" id="order"></span>
+        <button type="button" class="oc all" data-pop="pop-order" aria-expanded="false" aria-controls="pop-order">همه <span class="num" id="order-n"></span><i data-ic="chevron-down" data-s="13"></i></button>
+        <div class="pop" id="pop-order" role="dialog" aria-label="ترتیب کامل انتشار">
+          <h4><i data-ic="send" data-s="15"></i> ترتیب کامل انتشار <span class="t3" id="order-sum" style="font-weight:400;font-size:11.5px"></span></h4>
+          <div class="order-all" id="order-all"></div>
+          <div class="legend"><span><i style="background:var(--text-3)"></i>منتشر شد</span><span><i style="background:var(--accent)"></i>بعدی</span><span><i style="background:var(--ok)"></i>آماده</span><span><i style="box-shadow:inset 0 0 0 1.5px var(--text-3)"></i>ایده</span></div>
+        </div>
       </nav>
-      <label class="language-toggle">
-        <span>Language / زبان</span>
-        <select id="language" aria-label="Language / زبان">
-          <option value="en" lang="en">English</option>
-          <option value="fa" lang="fa">فارسی</option>
-        </select>
-      </label>
-      <a class="export" href="/api/export">Export records</a>
-    </aside>
-    <div class="main-wrap">
-      <main id="screen" tabindex="-1"><p>Loading workspace…</p></main>
-      <footer class="footer">
-        <span dir="ltr">created by cnatorabi</span>
-        <a href="/license" target="_blank" rel="noopener">Apache-2.0</a>
-      </footer>
+
+      <span class="grow"></span>
+
+      <button type="button" class="searchbtn" id="pal-btn" title="جست‌وجو و فرمان (⌘K)">
+        <i data-ic="search" data-s="15"></i><span class="lbl grow">جست‌وجو یا فرمان…</span><kbd>⌘K</kbd>
+      </button>
+
+      <div class="anchor">
+        <button type="button" class="spend" id="spend-btn" data-pop="pop-spend" aria-expanded="false" aria-controls="pop-spend" title="مصرف API">
+          <i data-ic="wallet" data-s="15"></i><b id="spend-v">—</b><span class="lbl">امروز</span><span class="warn-dot" id="spend-warn" hidden></span>
+        </button>
+        <div class="pop pop-end" id="pop-spend" role="dialog" aria-label="مصرف API"></div>
+      </div>
+
+      <button type="button" class="btn" id="models-btn" title="کدام مدل کدام کار را انجام دهد"><i data-ic="cpu" data-s="17"></i><span class="lbl">مدل‌ها</span></button>
+      <button type="button" class="btn adv" id="chat-btn" title="گفتگو با مشاور (c)"><i data-ic="chat" data-s="17"></i><span class="lbl">مشاور</span></button>
+    </header>
+
+    <div class="tabs-wrap">
+      <nav class="tabs" role="tablist" aria-label="بخش‌ها">
+        <button type="button" class="tab" role="tab" id="tab-today" data-tab="today" aria-controls="p-today" aria-selected="true"><i data-ic="sun" data-s="17"></i>امروز<span class="count" data-count="today" hidden></span></button>
+        <button type="button" class="tab" role="tab" id="tab-production" data-tab="production" aria-controls="p-production" aria-selected="false"><i data-ic="clapperboard" data-s="17"></i>تولید<span class="count" data-count="production" hidden></span></button>
+        <button type="button" class="tab" role="tab" id="tab-publish" data-tab="publish" aria-controls="p-publish" aria-selected="false"><i data-ic="send" data-s="17"></i>انتشار<span class="count" data-count="publish" hidden></span></button>
+        <button type="button" class="tab" role="tab" id="tab-insights" data-tab="insights" aria-controls="p-insights" aria-selected="false"><i data-ic="chart" data-s="17"></i>تحلیل<span class="count" data-count="insights" hidden></span></button>
+        <button type="button" class="tab" role="tab" id="tab-sources" data-tab="sources" aria-controls="p-sources" aria-selected="false"><i data-ic="book" data-s="17"></i>منابع<span class="count" data-count="sources" hidden></span></button>
+        <span class="meta" id="fresh" title="آخرین خواندن داده‌ها"></span>
+      </nav>
     </div>
   </div>
-  <div id="notice" role="status" aria-live="polite"></div>
-  <dialog id="editor"></dialog>
+
+  <main>
+    <section class="runs-wrap" id="runs" hidden aria-live="polite"></section>
+
+    <!-- ======================= TODAY ======================= -->
+    <section class="panel" id="p-today" data-panel="today" role="tabpanel" aria-labelledby="tab-today">
+      <div class="today" id="today"><div class="empty">در حال خواندن…</div></div>
+    </section>
+
+    <!-- ======================= PRODUCTION ======================= -->
+    <section class="panel" id="p-production" data-panel="production" role="tabpanel" aria-labelledby="tab-production">
+      <div class="toolbar">
+        <label class="field"><i data-ic="search" data-s="15"></i><span class="sr">جست‌وجو در صف</span><input id="q" type="search" placeholder="کد، موضوع، هوک، منبع…" autocomplete="off" /><kbd>/</kbd></label>
+        <span class="t3" id="q-count" style="font-size:12px"></span>
+        <span class="grow"></span>
+        <span class="split"><button type="button" class="btn" data-action="expand"><i data-ic="sparkles" data-s="15"></i>ردیف تازه با مدل</button><button type="button" class="mchip" data-mchip="expand" aria-haspopup="menu" title="مدل این کار"></button></span>
+      </div>
+      <div class="lanes" id="queue"></div>
+
+      <section class="card rec-card" aria-labelledby="rec-h">
+        <div class="sec-h"><i data-ic="mic" data-s="18"></i><h2 id="rec-h">اسکریپت‌های ضبط</h2><span class="count num" id="rec-count"></span><span class="sub" id="rec-meta"></span></div>
+        <div id="recordings"></div>
+      </section>
+
+      <div class="history-link" id="history-link"></div>
+    </section>
+
+    <!-- ======================= PUBLISH ======================= -->
+    <section class="panel" id="p-publish" data-panel="publish" role="tabpanel" aria-labelledby="tab-publish">
+      <div class="pub">
+        <section class="card" id="calendar" aria-label="تقویم انتشار"></section>
+        <div class="stack">
+          <section class="card tight" aria-labelledby="land-h">
+            <div class="sec-h"><i data-ic="tv" data-s="18"></i><h2 id="land-h" class="h-sm">نسخه‌های افقی (تلویزیون و یوتیوب)</h2><span class="count num" id="land-count"></span></div>
+            <div id="landscape"></div>
+          </section>
+          <section class="card tight" aria-labelledby="collab-h">
+            <div class="sec-h"><i data-ic="users" data-s="18"></i><h2 id="collab-h" class="h-sm">کولب‌ها</h2><span class="count num" id="collab-n"></span></div>
+            <div id="collabs"></div>
+          </section>
+        </div>
+      </div>
+      <section class="card table-card" aria-labelledby="table-h">
+        <div class="sec-h"><i data-ic="list" data-s="18"></i><h2 id="table-h">جدول تقویم محتوا</h2><span class="count num" id="table-count"></span><span class="sub" id="table-meta"></span></div>
+        <div id="table"></div>
+      </section>
+    </section>
+
+    <!-- ======================= INSIGHTS ======================= -->
+    <section class="panel" id="p-insights" data-panel="insights" role="tabpanel" aria-labelledby="tab-insights">
+      <div id="insights"></div>
+    </section>
+
+    <!-- ======================= SOURCES ======================= -->
+    <section class="panel" id="p-sources" data-panel="sources" role="tabpanel" aria-labelledby="tab-sources">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="افزودن منبع تازه با کشیدن فایل یا انتخاب از فایل‌ها">
+        <div class="big-ico"><i data-ic="upload" data-s="24"></i></div>
+        <div class="drop-text">
+          <b>منبع تازه را اینجا بکش و رها کن</b>
+          <p>ویدیو، زیرنویس، PDF، متن یا Word؛ چند فایل با هم هم می‌شود (مثلاً ویدیو + زیرنویسش). کد، عنوان، نوع و یادداشت را مدل تعیین می‌کند.</p>
+          <input id="src-hint" class="hint" placeholder="توضیح کوتاه (اختیاری)؛ مثلاً «گوینده مدیر پروژه است»" />
+        </div>
+        <div class="acts">
+          <span class="split"><button class="btn primary" id="src-pick" type="button"><i data-ic="folder" data-s="15"></i>انتخاب از فایل‌ها</button><button type="button" class="mchip" data-mchip="source-intake" aria-haspopup="menu" title="مدل این کار"></button></span>
+          <form id="src-link" class="link-form"><input name="link" type="url" dir="ltr" placeholder="یا لینک: https://…" aria-label="لینک منبع" /><button class="btn" type="submit"><i data-ic="link" data-s="15"></i>افزودن</button></form>
+        </div>
+      </div>
+      <div class="intakes" id="intakes"></div>
+      <div class="toolbar">
+        <h2 class="tb-title">منابع</h2><span class="count num" id="src-count"></span>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" id="src-auto" data-action="src-auto"></button>
+        <span class="split"><button type="button" class="btn sm" data-action="expand"><i data-ic="sparkles" data-s="15"></i>گسترش تقویم از همهٔ منابع</button><button type="button" class="mchip" data-mchip="expand" aria-haspopup="menu" title="مدل این کار"></button></span>
+        <button type="button" class="btn ghost sm" data-open="Series 2/SOURCES.md"><i data-ic="file" data-s="15"></i>SOURCES.md</button>
+      </div>
+      <div class="chips src-cats" id="src-cats" role="group" aria-label="فیلتر دسته"></div>
+      <form class="src-bulk" id="src-bulk" hidden>
+        <b id="src-bulk-n"></b>
+        <input class="input" id="src-newcat" list="src-catlist" maxlength="40" autocomplete="off" placeholder="نام دسته: موجود یا تازه" aria-label="نام دسته، موجود یا تازه" /><datalist id="src-catlist"></datalist>
+        <button type="submit" class="btn sm"><i data-ic="tag" data-s="14"></i>گذاشتن در دسته</button>
+        <button type="button" class="btn ghost sm" data-action="src-uncat">بدون دسته</button>
+        <span class="grow"></span>
+        <button type="button" class="btn sm" data-action="src-expand"><i data-ic="sparkles" data-s="14"></i>ردیف تازه از انتخاب‌ها</button>
+        <button type="button" class="btn ghost sm" data-action="src-clear">لغو انتخاب</button>
+      </form>
+      <div id="sources"></div>
+    </section>
+
+    <p class="t3 foot" id="foot"></p>
+  </main>
+
+  <div class="scrim" id="scrim"></div>
+
+  <aside class="drawer" id="detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="dr-head"><span class="ttl" id="detail-title"></span><button type="button" class="btn ghost icon sm" data-close aria-label="بستن"><i data-ic="x" data-s="16"></i></button></div>
+    <div class="dr-body" id="detail-body"></div>
+    <div class="dr-foot" id="detail-foot"></div>
+  </aside>
+
+  <aside class="drawer" id="chat" role="dialog" aria-modal="true" aria-labelledby="chat-title">
+    <div class="dr-head">
+      <span class="ttl" id="chat-title">گفتگو با مشاور استراتژی</span>
+      <button type="button" class="btn ghost icon sm" id="chat-clear" title="پاک کردن گفتگو" aria-label="پاک کردن گفتگو"><i data-ic="eraser" data-s="16"></i></button>
+      <button type="button" class="btn ghost icon sm" data-close aria-label="بستن"><i data-ic="x" data-s="16"></i></button>
+    </div>
+    <div class="chat-modes-bar">
+      <div class="seg" id="chat-modes" role="group" aria-label="کار مشاور">
+        <button type="button" data-mode="chat"><i data-ic="chat" data-s="14"></i> گفتگو</button>
+        <button type="button" data-mode="qa-next"><i data-ic="mic" data-s="14"></i> پرسش و پاسخ بعدی</button>
+        <button type="button" data-mode="idea"><i data-ic="bulb" data-s="14"></i> ایدهٔ موردی</button>
+        <button type="button" data-mode="telegram"><i data-ic="send" data-s="14"></i> دستیار تلگرام</button>
+      </div>
+      <div class="tg-panel" id="tg-panel" hidden></div>
+      <div class="chat-opts" id="chat-opts" hidden>
+        <span id="chat-format-wrap">قالب <select class="input" id="chat-format"><option value="auto">پیشنهاد مشاور</option><option value="dialogue">دیالوگ</option><option value="monologue">مونولوگ</option></select></span>
+        <label class="auto-toggle" style="margin:0"><input type="checkbox" id="chat-sb" /> استوری‌بورد مصور</label>
+        <button type="button" class="btn sm" id="idea-pick" title="انتخاب از Finder؛ فایل‌های بزرگ کپی نمی‌شوند"><i data-ic="paperclip" data-s="14"></i> افزودن فایل</button>
+        <span class="t3" style="font-size:11.5px">ویدیو، صدا، SRT، متن، PDF یا عکس را بکش و رها کن، پیست کن یا از Finder انتخاب کن؛ به‌عنوان فوتیج یا رفرنس استفاده می‌شوند. یک فرایند تازه شروع می‌شود؛ بعد از تأیید تو به تقویم اضافه می‌شود و تولید نمی‌شود.</span>
+        <div class="ifiles" id="idea-files"></div>
+      </div>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div class="composer">
+      <div class="tg-attach" id="tg-attach" hidden>
+        <div class="ifiles" id="tg-files"></div>
+        <button type="button" class="btn ghost sm" id="tg-pick" title="PDF، متن، Word، عکس یا ویدیو؛ می‌توانی بکشی و رها کنی یا پیست کنی"><i data-ic="paperclip" data-s="14"></i> پیوست فایل</button>
+        <span class="t3" style="font-size:11px">لینک را هم کافی است در پیام بنویسی؛ دستیار می‌خواندش.</span>
+        <input type="file" id="tg-input" multiple hidden />
+      </div>
+      <textarea id="chat-input" placeholder="بپرس یا ایده بده… (Enter ارسال، Shift+Enter خط تازه)" aria-label="پیام به مشاور"></textarea>
+      <div class="row">
+        <span class="split"><button type="button" class="btn primary" id="chat-send">ارسال</button><button type="button" class="mchip" id="chat-chip" data-mchip="chat" aria-haspopup="menu" title="مدل این کار"></button></span>
+        <span class="grow"></span>
+        <span class="split" id="chat-apply-wrap"><button type="button" class="btn" id="chat-apply" title="جمع‌بندی گفتگو در یک جلسهٔ تازه برای اعمال در استراتژی/دانش"><i data-ic="check" data-s="15"></i> اعمال در استراتژی/دانش</button><button type="button" class="mchip" data-mchip="apply-chat" aria-haspopup="menu" title="مدل این کار"></button></span>
+      </div>
+      <div class="t3" style="font-size:11.5px" id="chat-note">مشاور استراتژی، دانش اینستاگرام، تقویم و آخرین اسنپ‌شات را می‌بیند. خودش فایلی را تغییر نمی‌دهد؛ «اعمال» یک جلسهٔ تازه باز می‌کند که تغییر را با تأیید تو ثبت می‌کند.</div>
+    </div>
+  </aside>
+
+  <div class="dragcover" id="dragcover"><div>رها کن تا به منابع اضافه شود</div></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="en.js"></script>
+  <script src="lang.js"></script>
+  <script src="icons.js"></script>
+  <script src="lightbox.js"></script>
+  <script src="palette.js"></script>
+  <script src="history.js"></script>
+  <script src="app.js"></script>
+  <script src="assist.js"></script>
+  <script src="signals.js"></script>
+  <script src="today.js"></script>
 </body>
 </html>

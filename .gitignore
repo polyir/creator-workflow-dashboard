@@ -5,3 +5,16 @@
 node_modules/
 .DS_Store
 *.log
+workspace/
+studio.config.json
+signals-config.json
+remote-access.json
+model-settings.json
+archive.json
+.queue/
+.runs/
+.logs/
+.signals/
+.telegram/
+.archive/
+.usage/

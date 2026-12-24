@@ -1,0 +1,38 @@
+{
+  "workspace": "workspace",
+  "port": 4747,
+  "ffprobe": "",
+  "publicMediaPrefix": "https://media.example.com/files/",
+  "telegram": {
+    "channelId": "",
+    "username": "",
+    "title": "My channel",
+    "sshHost": "",
+    "remoteDir": "/opt/telegram-bot",
+    "keychainItem": "telegram-bot-token"
+  },
+  "archiveRemote": "",
+  "defaultModel": "claude-sonnet-5-6",
+  "language": "fa",
+  "folders": {},
+  "logos": {
+    "items": [
+      {
+        "id": "brand",
+        "label": "Brand",
+        "path": "brand/logo.png"
+      }
+    ],
+    "defaults": {
+      "instagram": [
+        "brand"
+      ],
+      "tv": [
+        "brand"
+      ],
+      "youtube": [
+        "brand"
+      ]
+    }
+  }
+}
