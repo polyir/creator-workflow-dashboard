@@ -176,9 +176,12 @@ function showToday() {
     section('Recording sheets', recordingCards(upcoming.filter(item => ['Idea', 'Script'].includes(item.stage))))];
 }
 
+const localized = (row, key) => locale === 'fa' ? row[key + 'Fa'] : row[key];
+const skillGroups = () => Map.groupBy(data.skills, skill => localized(skill, 'group'));
+
 function chooseSkill() {
-  return formField('skill', 'Review checklist', 'select', '', [
-    ['', 'None'], ...data.skills.map(skill => [skill.id, skill.name]),
+  return formField('skill', 'Skill', 'select', '', [
+    ['', 'None'], ...data.skills.map(skill => [skill.id, localized(skill, 'group') + ' · ' + localized(skill, 'name')]),
   ]);
 }
 
@@ -321,8 +324,10 @@ function showProduction() {
   return [page('Production', 'Manage recordings and submit optional model and media tasks.'),
     section('Recording sheets', recordingCards(data.items)),
     textAssistant(), section('Production tasks', actionCards('Production')),
-    section('Production checklists', div('grid', data.skills.map(skill =>
-      element('details', { class: 'card' }, element('summary', {}, t(skill.name)), element('pre', {}, skill.text))))),
+    section('Skills', div('stack', [...skillGroups()].map(([group, skills]) => div('stack', element('h3', {}, group),
+      div('grid', skills.map(skill => element('details', { class: 'card' }, element('summary', {}, localized(skill, 'name')),
+        p(localized(skill, 'description'), 'muted'), p(skill.license + ' · ' + skill.source, 'muted'),
+        element('pre', {}, skill.text)))))))),
     assetsPanel(), history()];
 }
 function showPublishing() {

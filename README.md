@@ -42,6 +42,10 @@ OpenMontage, Antigravity, Hostinger and Contabo have setup guides. The local das
 - Export downloads the calendar, sources and metrics. A Drive snapshot sends the same categories with separate approval. Media, run history and credentials are stored separately.
 - Check a provider’s activity log before re-approving a job that timed out or was interrupted. In-flight work is never resubmitted automatically.
 
+## Skill pack
+
+`skills/` holds the production skills offered in **Production → Skills**. See [the list, licenses and install steps](skills/README.md).
+
 ## Verification
 
 ```sh

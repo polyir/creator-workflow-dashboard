@@ -1,0 +1,7 @@
+Built 2026-12-04 by reading — not installing or cloning — hi-nikola/hand-drawn-explainer-video-nikola at
+commit 3ee5d1c01fe8d34f5162c4aace418753f85bd0d9 (GitHub API into a scratch folder, then deleted). Licence Apache-2.0.
+Workflow ideas rewritten for Persian 9:16; no code or text copied.
+The kit (kit/trace.py, kit/DrawOn.tsx) is new code: potrace + Remotion SVG stroke draw-on.
+Security review: no hooks or MCP config; setup_check/prepare_env create a Python venv and pip-install media packages;
+volcengine_tts.ps1 sends text to openspeech.bytedance.com; examples include an opaque 19 MB editable-project.zip.
+None of it is used here.

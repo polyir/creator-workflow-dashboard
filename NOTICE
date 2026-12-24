@@ -1,2 +1,5 @@
 Creator Workflow Dashboard
 Copyright 2026 cnatorabi
+
+The skills/ directory includes third-party skills under their own licenses (MIT, CC BY 4.0).
+See skills/README.md and the LICENSE and NOTICE files inside each skill folder.

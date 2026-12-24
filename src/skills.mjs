@@ -1,12 +1,10 @@
 import { readFile } from 'node:fs/promises';
 
-const entries = [
-  ['script-review', 'Script and recording review'],
-  ['shot-plan', 'Shot planning'],
-  ['release-review', 'Release review'],
-];
+const read = path => readFile(new URL('../skills/' + path, import.meta.url), 'utf8');
+const { groups } = JSON.parse(await read('catalog.json'));
 
-export const skills = await Promise.all(entries.map(async ([id, name]) => {
-  const file = await readFile(new URL('../skills/' + id + '/SKILL.md', import.meta.url), 'utf8');
-  return { id, name, text: file.split('---\n').at(-1).trim() };
-}));
+export const skills = await Promise.all(groups.flatMap(group => group.skills.map(async skill => ({
+  ...skill, group: group.name, groupFa: group.nameFa,
+  // Drop only the front matter: skill bodies may contain their own horizontal rules.
+  text: (await read(skill.id + '/SKILL.md')).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim(),
+}))));

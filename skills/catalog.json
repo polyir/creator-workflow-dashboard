@@ -1,0 +1,341 @@
+{
+  "groups": [
+    {
+      "id": "checklists",
+      "name": "Review checklists",
+      "nameFa": "چک‌لیست‌ها",
+      "skills": [
+        {
+          "id": "script-review",
+          "name": "Script and recording review",
+          "nameFa": "بازبینی اسکریپت و ضبط",
+          "description": "Portable review checklist for scripts and recording sheets.",
+          "descriptionFa": "چک‌لیست بازبینی اسکریپت و برگهٔ ضبط.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "shot-plan",
+          "name": "Shot planning",
+          "nameFa": "برنامه‌ریزی شات",
+          "description": "Turn a script into shots and reusable asset needs.",
+          "descriptionFa": "تبدیل اسکریپت به فهرست شات و دارایی‌ها.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "release-review",
+          "name": "Release review",
+          "nameFa": "بازبینی انتشار",
+          "description": "Checks before a delivery.",
+          "descriptionFa": "بررسی پیش از انتشار.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        }
+      ]
+    },
+    {
+      "id": "process",
+      "name": "Process and production knowledge",
+      "nameFa": "روند و دانش تولید",
+      "skills": [
+        {
+          "id": "openmontage",
+          "name": "OpenMontage",
+          "nameFa": "OpenMontage",
+          "description": "Run the OpenMontage agent video platform with keys kept out of files.",
+          "descriptionFa": "کار با پلتفرم تولید OpenMontage بدون نوشتن کلید در فایل.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "ai-video-production",
+          "name": "AI video production",
+          "nameFa": "دانش تولید ویدیو",
+          "description": "Scripting, TTS, image-to-video, lip sync, Remotion, mastering, QC and analysis.",
+          "descriptionFa": "متن، صدا، ویدیو، لیپ‌سینک، Remotion، مسترینگ، QC و تحلیل.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "explainer-craft",
+          "name": "Explainer craft",
+          "nameFa": "قواعد ساخت توضیحی",
+          "description": "Narration, shot and QC rules for narrated motion-graphics explainers.",
+          "descriptionFa": "قواعد نریشن، شات و بازبینی ویدیوی توضیحی.",
+          "license": "Apache-2.0",
+          "source": "ideas from Vincentwei1021/anything2explainer, rewritten"
+        },
+        {
+          "id": "vox-explainer",
+          "name": "Vox-style explainer",
+          "nameFa": "فیلم توضیحی وُکس‌وار",
+          "description": "Direct a whole paper-collage explainer.",
+          "descriptionFa": "ساخت کل ویدیو در زبان کلاژ کاغذی.",
+          "license": "Apache-2.0",
+          "source": "ideas from CK42BB/vox-explainer-skill (MIT)"
+        }
+      ]
+    },
+    {
+      "id": "motion",
+      "name": "Visual style and motion",
+      "nameFa": "سبک تصویری و موشن",
+      "skills": [
+        {
+          "id": "lemo-opuscar",
+          "name": "Lemo-Opuscar",
+          "nameFa": "Lemo-Opuscar",
+          "description": "Code-only films in the styles of the Lemo-Opuscar library.",
+          "descriptionFa": "فیلم کدی در سبک‌های کتابخانهٔ Lemo-Opuscar.",
+          "license": "Apache-2.0",
+          "source": "wrapper for lemomo-ai/lemo-opuscar (MIT)"
+        },
+        {
+          "id": "collage-broll-explainers",
+          "name": "Paper-collage B-roll",
+          "nameFa": "B-roll کلاژ کاغذی",
+          "description": "Halftone collage clip for one abstract line, with approval gates.",
+          "descriptionFa": "کلاژ هاف‌تون برای یک جملهٔ مفهومی با تأیید مرحله‌ای.",
+          "license": "MIT",
+          "source": "MegaTroll222, from pyang5166/gbro-collage-broll"
+        },
+        {
+          "id": "hand-drawn-explainer",
+          "name": "Hand-drawn explainer",
+          "nameFa": "توضیحی دست‌کش",
+          "description": "A line-art picture inked in sync with the narrator. Includes the kit.",
+          "descriptionFa": "تصویر خط‌به‌خط هم‌زمان با راوی کشیده می‌شود؛ با کیت.",
+          "license": "Apache-2.0",
+          "source": "ideas from hi-nikola/hand-drawn-explainer-video-nikola (Apache-2.0)"
+        },
+        {
+          "id": "effekseer",
+          "name": "Effekseer particles",
+          "nameFa": "افکت ذره‌ای Effekseer",
+          "description": "Glow, sparks and beams inside Remotion. Runtime downloaded separately.",
+          "descriptionFa": "درخشش، جرقه و پرتو داخل Remotion.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "shot-recipes",
+          "name": "Shot recipes",
+          "nameFa": "کارت‌های شات",
+          "description": "Named coded-motion moves plus sound-design and beat-sync method.",
+          "descriptionFa": "واژگان حرکت کدی، طراحی صدا و همگامی با ضرب.",
+          "license": "Apache-2.0",
+          "source": "adapted from Vincentwei1021/video-shotcraft (Apache-2.0)"
+        },
+        {
+          "id": "animate",
+          "name": "CoDesign motion",
+          "nameFa": "موشن‌دیزاین CoDesign",
+          "description": "Animate an existing CoDesign design. Needs the CoDesign MCP.",
+          "descriptionFa": "متحرک کردن طراحی CoDesign.",
+          "license": "MIT",
+          "source": "CoDesign plugin 0.4.1 by IMG.LY"
+        },
+        {
+          "id": "infographic-and-data-viz",
+          "name": "Infographics and data",
+          "nameFa": "اینفوگرافیک و نمودار",
+          "description": "Honest charts and numbers on screen.",
+          "descriptionFa": "عدد و داده روی تصویر.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "scripting-and-storyboarding",
+          "name": "Storyboarding",
+          "nameFa": "استوری‌بورد",
+          "description": "Shot lists and scene framing.",
+          "descriptionFa": "شات‌لیست و قاب‌بندی صحنه‌ها.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        }
+      ]
+    },
+    {
+      "id": "prompting",
+      "name": "Prompt writing",
+      "nameFa": "پرامپت‌نویسی",
+      "skills": [
+        {
+          "id": "ai-prompting",
+          "name": "Prompting knowledge",
+          "nameFa": "دانش پرامپت‌نویسی",
+          "description": "Official prompting guides for video, image and voice models, condensed.",
+          "descriptionFa": "خلاصهٔ راهنماهای رسمی مدل‌های ویدیو، تصویر و صدا.",
+          "license": "Apache-2.0",
+          "source": "this repository"
+        },
+        {
+          "id": "visual-video",
+          "name": "Video prompt director",
+          "nameFa": "کارگردان پرامپت ویدیو",
+          "description": "Dramaturgy, storyboards and prompts for video models.",
+          "descriptionFa": "دراماتورژی، استوری‌بورد و پرامپت ویدیو.",
+          "license": "CC-BY-4.0",
+          "source": "Serge Shima, smixs/visual-skills (renamed)"
+        },
+        {
+          "id": "visual-image",
+          "name": "Image prompting",
+          "nameFa": "پرامپت تصویر حرفه‌ای",
+          "description": "Nano Banana and GPT Image prompts.",
+          "descriptionFa": "پرامپت Nano Banana و GPT Image.",
+          "license": "CC-BY-4.0",
+          "source": "Serge Shima, smixs/visual-skills (renamed)"
+        },
+        {
+          "id": "seedance2-prompting",
+          "name": "Seedance 2.0",
+          "nameFa": "Seedance 2.0",
+          "description": "Reference system, timed prompts, extend and edit.",
+          "descriptionFa": "سیستم ارجاع و پرامپت زمان‌بندی‌شده.",
+          "license": "MIT",
+          "source": "Dex (dexhunter)"
+        },
+        {
+          "id": "seedance-25-prompting",
+          "name": "Seedance 2.5",
+          "nameFa": "Seedance 2.5",
+          "description": "Production prompts for Seedance 2.5 (written in French).",
+          "descriptionFa": "پرامپت تولیدی Seedance 2.5.",
+          "license": "MIT",
+          "source": "Grégory Beyrouti"
+        }
+      ]
+    },
+    {
+      "id": "generative",
+      "name": "Generative image and video",
+      "nameFa": "تصویر و ویدیوی مولد",
+      "skills": [
+        {
+          "id": "ai-video",
+          "name": "AI video (general)",
+          "nameFa": "ویدیوی مولد (عمومی)",
+          "description": "Pick a video model and write a brief.",
+          "descriptionFa": "انتخاب مدل و نوشتن بریف.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "kling",
+          "name": "Kling",
+          "nameFa": "Kling",
+          "description": "Kling prompting.",
+          "descriptionFa": "پرامپت‌نویسی Kling.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "veo-3",
+          "name": "Veo 3",
+          "nameFa": "Veo 3",
+          "description": "Veo prompting.",
+          "descriptionFa": "پرامپت‌نویسی Veo.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "flux",
+          "name": "FLUX",
+          "nameFa": "FLUX",
+          "description": "FLUX images.",
+          "descriptionFa": "تصویر با FLUX.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "nano-banana",
+          "name": "Nano Banana",
+          "nameFa": "Nano Banana",
+          "description": "Image creation and editing.",
+          "descriptionFa": "ساخت و ویرایش تصویر.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "image-prompt",
+          "name": "Image prompt",
+          "nameFa": "پرامپت تصویر",
+          "description": "Model-agnostic image prompting.",
+          "descriptionFa": "پرامپت عمومی تصویر.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "name": "Voice and music",
+      "nameFa": "صدا و موسیقی",
+      "skills": [
+        {
+          "id": "ai-voiceover",
+          "name": "Voiceover",
+          "nameFa": "صداگذاری",
+          "description": "Write and direct narration.",
+          "descriptionFa": "نوشتن و کارگردانی نریشن.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "ai-music-and-sound",
+          "name": "Music and sound",
+          "nameFa": "موسیقی و صدا",
+          "description": "Safe music and sound design.",
+          "descriptionFa": "انتخاب و ساخت موسیقی و افکت.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        }
+      ]
+    },
+    {
+      "id": "editing",
+      "name": "Editing, captions and covers",
+      "nameFa": "تدوین، زیرنویس و کاور",
+      "skills": [
+        {
+          "id": "video-use",
+          "name": "Conversational video editing",
+          "nameFa": "تدوین گفت‌وگومحور",
+          "description": "Cut, grade and subtitle real footage.",
+          "descriptionFa": "برش، رنگ و زیرنویس فوتیج واقعی.",
+          "license": "MIT",
+          "source": "browser-use/video-use @ 43cfc56"
+        },
+        {
+          "id": "captions-and-clipping",
+          "name": "Captions and clipping",
+          "nameFa": "زیرنویس و کلیپ",
+          "description": "Burned-in captions and clips.",
+          "descriptionFa": "زیرنویس سوخته و برش.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "thumbnail-design",
+          "name": "Thumbnail design",
+          "nameFa": "طراحی کاور",
+          "description": "Covers and thumbnails.",
+          "descriptionFa": "کاور و تامبنیل.",
+          "license": "MIT",
+          "source": "social-media-skills by Frank Heijdenrijk (plugin 1.0.1)"
+        },
+        {
+          "id": "video-thumbnail-template",
+          "name": "CoDesign cover template",
+          "nameFa": "قالب کاور CoDesign",
+          "description": "Reusable thumbnail template. Needs the CoDesign MCP.",
+          "descriptionFa": "کاور از قالب ثابت.",
+          "license": "MIT",
+          "source": "CoDesign plugin 0.4.1 by IMG.LY"
+        }
+      ]
+    }
+  ]
+}

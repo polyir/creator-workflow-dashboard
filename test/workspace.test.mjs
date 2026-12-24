@@ -185,3 +185,15 @@ test('ChatGPT registration validates signed identity, refreshes securely, and st
   assert.equal((await (await mutation('/api/connections/chatgpt', {}, 'DELETE')).json()).revoked, true);
   assert.equal((await workspace()).providers[0].status, 'disconnected');
 });
+
+test('every catalog skill loads with its body and without front matter', async () => {
+  const { skills } = await import('../src/skills.mjs');
+  const catalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'));
+  assert.equal(skills.length, catalog.groups.flatMap(group => group.skills).length);
+  assert.equal(new Set(skills.map(skill => skill.id)).size, skills.length);
+  for (const skill of skills) {
+    assert.ok(skill.name && skill.nameFa && skill.license && skill.source, skill.id);
+    assert.ok(skill.text.length > 100 && !skill.text.startsWith('---'), skill.id);
+    assert.ok(skill.text.length < 38_000, skill.id + ' leaves no room for the request');
+  }
+});

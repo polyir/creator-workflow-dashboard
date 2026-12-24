@@ -1,0 +1,6 @@
+Built 2026-12-04, by reading — not installing or cloning — Vincentwei1021/anything2explainer
+at commit 8a2bf43cf656ee26b6b5801325f568031524896c (read via the GitHub API into a scratch folder, then deleted).
+Licence upstream: PolyForm Noncommercial 1.0.0. Nothing is copied: no code, template, prompt or text. Only general
+craft ideas, rewritten in our own words for Persian 9:16 reels and our tools.
+Security review: no hooks, no install scripts, no exfiltration; default TTS sends text to Microsoft (edge-tts) — not used here.
+Re-read upstream before borrowing anything new; do not copy code from it while the licence is noncommercial.

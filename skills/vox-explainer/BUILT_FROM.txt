@@ -1,0 +1,5 @@
+Built 2026-12-04 by reading — not installing or cloning — CK42BB/vox-explainer-skill at commit
+7003225dc3ed1dee9e2ef8b91b05b82c04691aa9 (GitHub API into a scratch folder, then deleted). Licence MIT.
+Upstream is Markdown only. It needs an Atlas Cloud API key and uses Seedream 5.0 Pro, Gemini Omni Flash via Atlas,
+xAI TTS and MiniMax Music — all replaced by other providers (an image model, fal, ElevenLabs). No hooks, no scripts.
+Workflow ideas and style vocabulary rewritten in our own words. "Vox-style" is a style label; no Vox branding.

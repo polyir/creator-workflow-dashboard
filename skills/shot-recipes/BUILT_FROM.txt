@@ -1,0 +1,8 @@
+Built 2026-12-04 by reading — not installing or cloning — Vincentwei1021/video-shotcraft at commit
+c358f0c84e17d731fd4b16a96b4389675c8dc4bd (GitHub API into a scratch folder, then deleted). Licence Apache-2.0.
+Recipe names and ideas adapted and rewritten for Persian 9:16 explainers; no card source code copied.
+Left out on purpose: the Ink Press product-promo template, real page capture, Motion Workbench, JianYing export,
+Freesound downloader  and publish/upload_post.py (third-party Upload-Post account —
+publishing is out of scope for this skill).
+Security review: no hooks or MCP config; workbench/package.json has an npm "prepare" script (local index generator);
+upload_post.py sends videos to api.upload-post.com; sfx-source.py fetches from freesound.org. None used here.
