@@ -5,6 +5,7 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { ROOT } from './lib.mjs'
 import { RUNS, authStatus, listRuns } from './runner.mjs'
+import { trash as toTrash } from './platform.mjs'
 import { falBalance } from './usage.mjs'
 
 const toFa = s => String(s).replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d])
@@ -197,7 +198,7 @@ export function runHistory(q = '', limit = 200) {
 
 // ——— 5. cleanup ———
 const FINISHED = new Set(['done', 'stopped', 'failed'])
-const trash = p => new Promise((ok, fail) => execFile('/usr/bin/trash', [p], err => (err ? fail(err) : ok())))
+const trash = p => toTrash(p, path.join(RUNS, '..', '.trash'))
 
 export async function cleanupRuns({ olderThanDays, dryRun }) {
   const days = Number(olderThanDays)

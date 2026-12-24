@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="extras.css" />
   <link rel="stylesheet" href="wish.css" />
   <link rel="stylesheet" href="signals.css" />
+  <link rel="stylesheet" href="connections.css" />
   <link rel="stylesheet" href="lang.css" />
 </head>
 <body>
@@ -58,6 +59,7 @@
         <button type="button" class="tab" role="tab" id="tab-publish" data-tab="publish" aria-controls="p-publish" aria-selected="false"><i data-ic="send" data-s="17"></i>انتشار<span class="count" data-count="publish" hidden></span></button>
         <button type="button" class="tab" role="tab" id="tab-insights" data-tab="insights" aria-controls="p-insights" aria-selected="false"><i data-ic="chart" data-s="17"></i>تحلیل<span class="count" data-count="insights" hidden></span></button>
         <button type="button" class="tab" role="tab" id="tab-sources" data-tab="sources" aria-controls="p-sources" aria-selected="false"><i data-ic="book" data-s="17"></i>منابع<span class="count" data-count="sources" hidden></span></button>
+        <button type="button" class="tab" role="tab" id="tab-connections" data-tab="connections" aria-controls="p-connections" aria-selected="false"><i data-ic="link" data-s="17"></i>اتصال‌ها</button>
         <span class="meta" id="fresh" title="آخرین خواندن داده‌ها"></span>
       </nav>
     </div>
@@ -150,6 +152,11 @@
       <div id="sources"></div>
     </section>
 
+    <!-- ======================= CONNECTIONS ======================= -->
+    <section class="panel" id="p-connections" data-panel="connections" role="tabpanel" aria-labelledby="tab-connections">
+      <div id="connections"><div class="empty">در حال خواندن…</div></div>
+    </section>
+
     <p class="t3 foot" id="foot"></p>
   </main>
 
@@ -212,6 +219,7 @@
   <script src="app.js"></script>
   <script src="assist.js"></script>
   <script src="signals.js"></script>
+  <script src="connections.js"></script>
   <script src="today.js"></script>
 </body>
 </html>

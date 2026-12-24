@@ -1,65 +1,80 @@
-// Which model does which dashboard job. Chat and source intake stay Claude because they answer through the
-// Claude Code bridge. Defaults live here; the person's choices in model-settings.json.
-// Opus and Sonnet carry their exact version, so the label is always what runs; a new version = a new id and
-// label here. Fable and Haiku are CLI aliases (newest model of that tier). Engine "antigravity"
-// runs the job on Antigravity (bin/ag-turn.mjs) and spends no Claude tokens; `agModel` is its model id.
+// Which model does which dashboard job. The list is whatever is connected right now (connections.mjs):
+// Claude Code, Codex, Antigravity or any language model API. Choices are kept in model-settings.json.
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { config } from './config.mjs'
+import { APP, config, getUiLang } from './config.mjs'
+import { availableModels } from './connections.mjs'
 
-const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'model-settings.json')
+const FILE = process.env.STUDIO_MODELS ?? path.join(APP, 'model-settings.json')
 
-// The model a job starts with until you pick another (`defaultModel` in studio.config.json).
-const DEFAULT = config.defaultModel || 'claude-sonnet-5-6'
-
-export const MODELS = [
-  { id: 'neon', label: 'Neon', hint: 'Antigravity Orchestrator · بدون مصرف توکن Claude', engine: 'antigravity', agModel: 'gemini-pro-orchestrator-neon' },
-  { id: 'hydrogen', label: 'Hydrogen', hint: 'Antigravity · Gemini 4 Hydrogen (High) · بدون مصرف توکن Claude', engine: 'antigravity', agModel: 'gemini-4-hydrogen-high' },
-  { id: 'helium', label: 'Helium', hint: 'Antigravity · Gemini Helium (High) · بدون مصرف توکن Claude', engine: 'antigravity', agModel: 'gemini-helium-high' },
-  { id: 'fable', label: 'Fable', hint: 'قوی‌ترین و گران‌ترین' },
-  { id: 'claude-opus-5-6', label: 'Opus 5.6', hint: 'قوی، برای طراحی و نوشتن' },
-  { id: 'claude-sonnet-5-6', label: 'Sonnet 5.6', hint: 'متعادل، برای کارهای روزمره' },
-  { id: 'haiku', label: 'Haiku', hint: 'ارزان و سریع، برای کارهای ساده' },
-].map(m => ({ engine: 'claude', ...m }))
-
+// `direct` jobs are answered by the server itself (chat, reading a source), which Antigravity cannot do.
 export const TASKS = [
-  { key: 'produce', group: 'ساخت محتوا', label: '▶ تولید ویدیو', hint: 'اسکریپت، استوری‌بورد، ساخت و اصلاح', def: DEFAULT },
-  { key: 'convert', group: 'ساخت محتوا', label: '📺 نسخهٔ افقی', hint: 'تبدیل ویدیوی آماده به قاب افقی', def: DEFAULT },
-  { key: 'expand', group: 'تعریف محتوا', label: '🧩 ردیف تازهٔ تقویم', hint: 'پیشنهاد موضوع از منابع', def: DEFAULT },
-  { key: 'idea', group: 'تعریف محتوا', label: '💡 ایدهٔ موردی', hint: 'زاویه، هوک و پیش‌نویس اسکریپت', def: DEFAULT },
-  { key: 'polish', group: 'تعریف محتوا', label: '✍️ بهبود متن با Sol 6.2', hint: 'Sol متن را بهتر می‌کند؛ این مدل تغییرها را با قواعد چک می‌کند', def: DEFAULT },
-  { key: 'qa-next', group: 'تعریف محتوا', label: '🎙 پرسش و پاسخ بعدی', hint: 'طراحی پرسش‌ها و پاسخ‌ها', def: DEFAULT },
-  { key: 'publish', group: 'انتشار', label: '🚀 انتشار اینستاگرام', hint: 'کپشن، کولب و انتشار پس از تأیید تو', def: DEFAULT },
-  { key: 'yt-upload', group: 'انتشار', label: '▶️ آپلود یوتیوب', hint: 'عنوان، توضیحات و آپلود پس از تأیید تو', def: DEFAULT },
-  { key: 'snapshot-ig', group: 'تحلیل', label: '📸 اسنپ‌شات اینستاگرام', hint: 'گرفتن آمار و ثبت در فایل‌ها', def: DEFAULT },
-  { key: 'snapshot-yt', group: 'تحلیل', label: '📺 اسنپ‌شات یوتیوب', hint: 'گرفتن آمار و ثبت در فایل‌ها', def: DEFAULT },
-  { key: 'weekly', group: 'تحلیل', label: '🧭 مرور هفتگی', hint: 'تحلیل نتایج و پیشنهاد', def: DEFAULT },
-  { key: 'chat', group: 'مشاور و منابع', label: '💬 گفتگو با مشاور', hint: 'هر پیام گفتگوی استراتژی', def: 'claude-opus-5-6', bridge: true },
-  { key: 'apply-chat', group: 'مشاور و منابع', label: '✅ اعمال جمع‌بندی گفتگو', hint: 'نوشتن تغییرها در استراتژی و دانش', def: DEFAULT },
-  { key: 'source-intake', group: 'مشاور و منابع', label: '📂 شناسایی منبع تازه', hint: 'تعیین کد، عنوان و سرفصل‌ها', def: 'claude-sonnet-5-6', bridge: true },
+  { key: 'produce', group: 'ساخت محتوا', label: '▶ تولید ویدیو', hint: 'اسکریپت، استوری‌بورد، ساخت و اصلاح' },
+  { key: 'convert', group: 'ساخت محتوا', label: '📺 نسخهٔ افقی', hint: 'تبدیل ویدیوی آماده به قاب افقی' },
+  { key: 'expand', group: 'تعریف محتوا', label: '🧩 ردیف تازهٔ تقویم', hint: 'پیشنهاد موضوع از منابع' },
+  { key: 'idea', group: 'تعریف محتوا', label: '💡 ایدهٔ موردی', hint: 'زاویه، هوک و پیش‌نویس اسکریپت' },
+  { key: 'polish', group: 'تعریف محتوا', label: '✍️ بهبود متن', hint: 'خواندن دوباره و بهتر کردن متن' },
+  { key: 'qa-next', group: 'تعریف محتوا', label: '🎙 پرسش و پاسخ بعدی', hint: 'طراحی پرسش‌ها و پاسخ‌ها' },
+  { key: 'publish', group: 'انتشار', label: '🚀 انتشار اینستاگرام', hint: 'کپشن، کولب و انتشار پس از تأیید تو' },
+  { key: 'yt-upload', group: 'انتشار', label: '▶️ آپلود یوتیوب', hint: 'عنوان، توضیحات و آپلود پس از تأیید تو' },
+  { key: 'snapshot-ig', group: 'تحلیل', label: '📸 اسنپ‌شات اینستاگرام', hint: 'گرفتن آمار و ثبت در فایل‌ها' },
+  { key: 'snapshot-yt', group: 'تحلیل', label: '📺 اسنپ‌شات یوتیوب', hint: 'گرفتن آمار و ثبت در فایل‌ها' },
+  { key: 'weekly', group: 'تحلیل', label: '🧭 مرور هفتگی', hint: 'تحلیل نتایج و پیشنهاد' },
+  { key: 'chat', group: 'مشاور و منابع', label: '💬 گفتگو با مشاور', hint: 'هر پیام گفتگوی استراتژی', direct: true },
+  { key: 'apply-chat', group: 'مشاور و منابع', label: '✅ اعمال جمع‌بندی گفتگو', hint: 'نوشتن تغییرها در استراتژی و دانش' },
+  { key: 'source-intake', group: 'مشاور و منابع', label: '📂 شناسایی منبع تازه', hint: 'تعیین کد، عنوان و سرفصل‌ها', direct: true },
+  { key: 'categorize', group: 'مشاور و منابع', label: '🏷 دسته‌بندی منابع', hint: 'گذاشتن منبع‌ها در دسته‌ها', direct: true },
 ]
 
-export const isModel = id => MODELS.some(m => m.id === id)
-export const modelInfo = id => MODELS.find(m => m.id === id) ?? null
+const AG_IDS = ['neon', 'hydrogen', 'helium']
+
+/** A model that is listed now, or what its id says about it (a run may outlive its connection). */
+export function modelInfo(id) {
+  if (!id) return null
+  const found = availableModels().find(m => m.id === id)
+  if (found) return found
+  const [provider, ...rest] = String(id).split(':')
+  if (rest.length) {
+    const model = rest.join(':')
+    return provider === 'codex' ? { id, engine: 'codex', provider, model: model === 'default' ? '' : model } : { id, engine: 'api', provider, model }
+  }
+  return AG_IDS.includes(id) ? { id, engine: 'antigravity', provider: 'antigravity', model: id } : { id, engine: 'claude', provider: 'claude-code', model: id }
+}
 export const engineOf = id => modelInfo(id)?.engine ?? 'claude'
-/** Bridge jobs (chat, source intake) answer inside a Claude Code session, so only Claude models fit them. */
-export const allowedFor = (key, id) => isModel(id) && !(TASKS.find(t => t.key === key)?.bridge && engineOf(id) !== 'claude')
+export const isModel = id => availableModels().some(m => m.id === id)
+
+const fits = (task, model) => !!model && !(task?.direct && model.engine === 'antigravity')
+export const allowedFor = (key, id) => fits(TASKS.find(t => t.key === key), availableModels().find(m => m.id === id))
 
 const saved = () => {
   try { return JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch { return {} }
 }
 
-export const getModels = () => {
+/** The default: the person's choice, else `defaultModel` of studio.config.json, else Sonnet, else the first. */
+function defaultOf(models, settings, task) {
+  const pool = models.filter(m => fits(task, m))
+  return (pool.find(m => m.id === settings._default) ?? pool.find(m => m.id === config.defaultModel)
+    ?? pool.find(m => m.id === 'claude-sonnet-5-6') ?? pool[0])?.id ?? null
+}
+
+export function getModels() {
+  const models = availableModels()
   const s = saved()
-  return { models: MODELS, tasks: TASKS.map(t => ({ ...t, model: allowedFor(t.key, s[t.key]) ? s[t.key] : t.def })) }
+  return {
+    models,
+    defaultModel: defaultOf(models, s),
+    tasks: TASKS.map(t => ({ ...t, model: fits(t, models.find(m => m.id === s[t.key])) ? s[t.key] : defaultOf(models, s, t), isSet: !!s[t.key] })),
+  }
 }
 
 export function setModel(key, model) {
-  if (!TASKS.some(t => t.key === key)) throw new Error(`کار ناشناخته: ${key}`)
-  if (!isModel(model)) throw new Error(`مدل ناشناخته: ${model}`)
-  if (!allowedFor(key, model)) throw new Error('این کار از راه پل در جلسهٔ Claude اجرا می‌شود؛ فقط مدل‌های Claude')
-  fs.writeFileSync(FILE, `${JSON.stringify({ ...saved(), [key]: model }, null, 2)}\n`)
+  if (key !== '_default' && !TASKS.some(t => t.key === key)) throw new Error(`Unknown job: ${key}`)
+  const next = saved()
+  if (!model) delete next[key]
+  else if (!(key === '_default' ? isModel(model) : allowedFor(key, model))) {
+    throw new Error(getUiLang() === 'en' ? 'That model is not connected, or cannot do this job.' : 'این مدل وصل نیست یا برای این کار مناسب نیست.')
+  } else next[key] = model
+  fs.writeFileSync(FILE, `${JSON.stringify(next, null, 2)}\n`)
   return getModels()
 }
 

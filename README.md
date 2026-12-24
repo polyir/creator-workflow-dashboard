@@ -2,21 +2,44 @@
 
 [فارسی](README.fa.md)
 
-A local dashboard for running a video series: what to publish next, what to record, production runs carried out by Claude Code, approvals, analytics and sources. The interface is in English and Persian (button at the bottom corner).
+A local dashboard for running a video series: what to publish next, what to record, production runs carried out by the model you connect (Claude Code, Codex, or any model API), approvals, analytics and sources. The interface is in English and Persian (button at the bottom corner).
 
 ![The Today tab with the sample project](docs/images/dashboard-today.jpg)
 
 ## Quick start
 
-Install Node.js 22 or newer and run:
+1. Install [Node.js](https://nodejs.org) 22 or newer.
+2. Download or clone this repository.
+3. Start it: double-click `start.bat` on Windows or `start.command` on macOS, run `./start.sh` on Linux, or run `npm start` anywhere.
+4. Open the **Connections** tab and connect at least one model.
 
-```sh
-npm start
-```
+The address is `http://localhost:4747`. No package installation is needed. The first run copies `example-workspace/` to `workspace/`, so every tab has sample data.
 
-Open `http://localhost:4747`. No package installation is needed. The first run copies `example-workspace/` to `workspace/`, so every tab has sample data.
+> **Read before pressing a run button.** A run is an agent that reads, edits and runs commands in your project folder **without asking** (Claude Code with `bypassPermissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`, or the built-in API agent). It is told to stop for your approval before publishing, uploading or spending, and the dashboard's publishing tools enforce a click, but none of this is a sandbox: an agent with a shell can read your files, including the saved keys in `.data/`. Use a folder, a computer account and API keys you are comfortable with, and set spend limits at your providers.
 
-> **Read before pressing a run button.** A run starts Claude Code headless in your project folder with `--permission-mode bypassPermissions`: it can read, edit and run commands without asking. The run instructions tell it to stop for your approval before publishing, uploading, sending or spending, but that is an instruction, not a sandbox. Use a folder and an account you are comfortable with, and keep spend limits at your providers.
+## Connect your models and services
+
+Everything is set up on the **Connections** tab. Nothing is tied to one vendor: connect what you have, and the model pickers and productions use only that.
+
+| Group | Choices |
+| --- | --- |
+| Programs on your computer (your own subscription, no API key) | [Claude Code](https://code.claude.com), [OpenAI Codex CLI](https://developers.openai.com/codex/cli) with your ChatGPT sign-in, Google Antigravity (macOS only) |
+| Language model APIs | OpenAI, Anthropic, Google Gemini, GLM (Z.ai), OpenRouter, DeepSeek, Ollama (local, no key), or **any custom service** that speaks the OpenAI Chat Completions, OpenAI Responses or Anthropic Messages protocol |
+| Voice, image, video | ElevenLabs, fal, Hedra, or **any custom HTTP API** you describe with a URL, headers and a request body |
+| Publishing and storage | Instagram, YouTube, Telegram, Google Drive |
+| Sources and signals | Openverse, treg, Jev |
+
+- **Codex:** install it (`npm install -g @openai/codex`), run `codex login` or press *Sign in* on its card, then *Test*.
+- **A model API (GLM, for example):** open its card, paste the key, press *Save and test*, then tick the models you want. Change the base URL if your plan uses another one.
+- **A custom model service:** give it a name, protocol, base URL (`https`, or `http` for `localhost` and private network addresses), key and model IDs.
+- **Which service does what:** at the top of the tab choose the service, model and voice for speech, images, video, music, sound effects and transcription. Agents reach them through `bin/media.mjs`; a service without a ready-made command can still be called directly (`bin/media.mjs help`).
+- **Models:** the *Models* button sets a default model and, if you like, a different one per job. The chip beside a run button changes it once.
+
+API models are run by a small built-in agent (files and shell commands in your project). It does not load MCP servers; Claude Code and Codex do, from their own settings. Quality depends on the model you pick: it needs tool calling.
+
+Publishing through the dashboard (`bin/publish.mjs`) only files a request. It appears under *waiting for your approval* and is sent after you click.
+
+Keys are stored in `.data/connections.json` on your computer (readable only by your user on macOS and Linux) and are never sent back to the browser. Environment variables such as `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY` or `FAL_KEY` are picked up too.
 
 ## What is inside
 
@@ -31,24 +54,23 @@ Open `http://localhost:4747`. No package installation is needed. The first run c
 | Advisor | Strategy chat, one-off ideas, next Q&A design and a Telegram assistant for your channel. |
 | Also | Command palette (⌘K), per-job model picker, publish approval gate for Antigravity, weekly Drive backup and cleanup. |
 
-## What each part needs
+## Windows, macOS and Linux
 
-Local planning (calendar, scripts, sources list, insights) needs only Node. The rest is off or idle until you set it up.
+The dashboard, Connections, Claude Code, Codex, API models and the media and publishing tools are written for all three. Development and testing happen on macOS; **Windows and Linux have not yet been tried on a real machine**, so please report what breaks.
 
 | Feature | Needs |
 | --- | --- |
-| Production and publish runs | [Claude Code](https://code.claude.com) signed in (`claude auth login`), plus whatever MCP servers your publishing and media tools use. |
-| Advisor chat and source intake | The bridge mod: run `bin/install-bridge.sh` and follow its last line. |
-| Keys and balances | macOS Keychain items: `fal-api-key`, `hedra-api-key`, `codex-elevenlabs-api-key`, `treg-api-key`, `jev-api-key`. |
-| File picker, Trash, notifications, start at login | macOS. Start at login: `bin/dashboardctl.sh install`. |
-| Video details and posters | `ffprobe` (FFmpeg). |
-| Antigravity models (Neon, Hydrogen, Helium) | The Antigravity app, then `bin/ag-mcp-sync.py` (publish gate) and `bin/ag-skills-sync.sh`. |
-| Script polishing | Codex CLI and `Series 2/tools/sol_polish.sh` in your project. |
-| Telegram | A bot token in the Keychain for the assistant. Server-side posting and scheduling also need your own bot server (`telegram.sshHost`); it is **not included**. |
+| Production runs, advisor chat, source intake | One connected model. |
+| Voice, image, video, publishing | The matching connection. |
+| Video details and posters | `ffprobe` (FFmpeg) on your `PATH`, or `ffprobe` in the settings. |
+| File chooser | Built in on macOS and Windows; `zenity` on Linux. Dragging files onto the page works everywhere. |
+| Antigravity models, desktop notifications, start at login, Keychain lookup | macOS only. Start at login: `bin/dashboardctl.sh install`. |
+| Pause and resume of a run | macOS and Linux. On Windows, stop the run and reply to continue. |
+| Telegram server posting | Your own bot server (`telegram.sshHost`); it is **not included**. |
 | Drive backup and cleanup | `rclone` and `archiveRemote` in the settings. Empty means off. Deletion always waits for your click. |
 | Access from another device | Tailscale Serve and a `remote-access.json` (see `remote-access.example.json`). The server itself listens on loopback only. |
 
-Several integrations were written around one person's setup. They are published as they are; expect to adapt prompts, tool names and paths. See [coverage](docs/coverage.md).
+Several project prompts and integrations were written around one person's setup. Expect to adapt prompts, tool names and paths. See [coverage](docs/coverage.md).
 
 ## Use your own project
 
@@ -57,7 +79,7 @@ Copy `studio.config.example.json` to `studio.config.json`:
 | Key | Meaning |
 | --- | --- |
 | `workspace` | Your project folder (also `STUDIO_WORKSPACE`). |
-| `port`, `language`, `defaultModel` | Port, default language for agents (`fa` or `en`), model used until you pick another. |
+| `port`, `language`, `defaultModel` | Port, default language for agents (`fa` or `en`), and optionally a model id to use until you pick another. |
 | `publicMediaPrefix` | URL prefix of your public media files, used to check that a video is uploaded. |
 | `telegram` | Channel, title, SSH host, bot folder, Keychain item. |
 | `archiveRemote` | rclone destination for backups. |
@@ -69,7 +91,7 @@ The prompts sent to agents are written in Persian. With the English interface, r
 
 ## Lite version
 
-`npm run lite` starts the earlier, self-contained app on `http://127.0.0.1:4780`: in-dashboard provider connections, approval queue and its own storage, without Claude Code runs.
+`npm run lite` starts the earlier, self-contained app on `http://127.0.0.1:4780`, with its own connections, approval queue and storage, and without agent runs.
 
 | Area | What you can do |
 | --- | --- |
@@ -109,7 +131,7 @@ OpenMontage, Antigravity, Hostinger and Contabo have setup guides. The local das
 npm test
 ```
 
-The tests use no account credentials. For the dashboard they cover calendar parsing in both languages, English translations for every interface phrase, start-up on the sample project and refusal of other origins. Runs, Antigravity, Telegram, signals and the Drive archive are not covered by tests in this repository. The lite tests use simulated provider responses.
+The tests use no account credentials. For the dashboard they cover calendar parsing in both languages, English translations for every interface phrase, start-up on the sample project and refusal of other origins. Connections, the built-in API agent, a custom media API and the publish approval are tested against a stand-in server on your computer. Claude Code and Codex runs, Antigravity, Telegram, signals and the Drive archive are not covered by tests in this repository. The lite tests use simulated provider responses.
 
 ## License
 

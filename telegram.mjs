@@ -2,10 +2,12 @@
 // Talks to the Telegram Bot API directly (token in the macOS Keychain, see studio.config.json).
 // Only sendMessage/pin/edit/delete-type calls: never getUpdates (the server bot on Contabo polls; two pollers conflict).
 // Every outward call happens only on the owner's click in the dashboard; each one is logged in .telegram/actions.jsonl.
+import { secretOf } from './connections.mjs'
+import { macKeychain, which } from './platform.mjs'
 import { config } from './config.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFile, execFileSync, spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -19,9 +21,8 @@ fs.mkdirSync(FILES, { recursive: true })
 
 let tokenCache = null
 function token() {
-  if (tokenCache) return tokenCache
-  tokenCache = execFileSync('security', ['find-generic-password', '-s', config.telegram.keychainItem, '-w'], { timeout: 5000 }).toString().trim()
-  if (!tokenCache) throw new Error('توکن ربات در Keychain نیست')
+  tokenCache = secretOf('telegram') || macKeychain(config.telegram.keychainItem)
+  if (!tokenCache) throw new Error('ربات تلگرام وصل نیست؛ صفحهٔ «اتصال‌ها» را ببین')
   return tokenCache
 }
 
@@ -130,9 +131,9 @@ export const readMeta = id => { try { return JSON.parse(fs.readFileSync(metaPath
 const run = (cmd, args) => new Promise(ok => execFile(cmd, args, { timeout: 60_000, maxBuffer: 64e6 }, (e, out) => ok(e ? '' : String(out))))
 async function extract(file) {
   const name = path.basename(file)
-  if (/\.pdf$/i.test(name)) return run('/opt/homebrew/bin/pdftotext', ['-enc', 'UTF-8', file, '-'])
+  if (/\.pdf$/i.test(name)) return run(which('pdftotext') ?? 'pdftotext', ['-enc', 'UTF-8', file, '-'])
   if (TEXT_EXT.test(name)) return fs.readFileSync(file, 'utf8')
-  if (OFFICE_EXT.test(name)) return run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file])
+  if (OFFICE_EXT.test(name) && process.platform === 'darwin') return run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file])
   return ''
 }
 

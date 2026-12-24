@@ -16,16 +16,16 @@ if (!runId || !label || !command) {
 }
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = (await import('../config.mjs')).WORKSPACE
-const runDir = path.join(HERE, '..', '.runs', path.basename(runId))
+const runDir = path.join(process.env.STUDIO_RUNS ?? path.join(HERE, '..', '.runs'), path.basename(runId))
 if (!fs.existsSync(path.join(runDir, 'run.json'))) { console.error(`no run ${runId}`); process.exit(1) }
 const jobs = path.join(runDir, 'jobs')
 fs.mkdirSync(jobs, { recursive: true })
 const n = `${Date.now()}-${process.pid}`
 const out = path.join(jobs, `${n}.out`)
 const exitFile = path.join(jobs, `${n}.exit`)
-const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`
-const fd = fs.openSync(out, 'a')
-const child = spawn('/bin/sh', ['-c', `(${command}) < /dev/null; echo $? > ${q(exitFile)}`], { cwd: ROOT, detached: true, stdio: ['ignore', fd, fd], env: process.env })
+const specFile = path.join(jobs, `${n}.spec`)
+fs.writeFileSync(specFile, JSON.stringify({ shell: command, cwd: ROOT, outFile: out, exitFile }))
+const child = spawn(process.execPath, [path.join(HERE, 'turn.mjs'), specFile], { detached: true, stdio: 'ignore', windowsHide: true, env: process.env })
 child.unref()
 fs.writeFileSync(path.join(jobs, `${n}.json`), JSON.stringify({ label, command, pid: child.pid, out, exitFile, startedAt: new Date().toISOString() }, null, 2))
 console.log(`started «${label}» pid ${child.pid}; output → ${path.relative(ROOT, out)}`)

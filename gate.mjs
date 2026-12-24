@@ -8,9 +8,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import os from 'node:os'
 import { RUNS, getRun, replyRun, updateRun } from './runner.mjs'
+import { DECIDED, REQUESTS, execute } from './publishing.mjs'
 
-const HOOKS = path.join(process.env.HOME, '.gemini', 'config', 'hooks')
+const HOOKS = path.join(os.homedir(), '.gemini', 'config', 'hooks')
 const REQ = path.join(HOOKS, 'requests')
 const APP = path.join(HOOKS, 'approvals')
 const DONE = path.join(HOOKS, 'decided')
@@ -33,8 +35,11 @@ function runFor(conv) {
 export function listRequests() {
   let files = []
   try { files = fs.readdirSync(REQ).filter(f => f.endsWith('.json')) } catch { return [] }
+  let ours = []
+  try { ours = fs.readdirSync(REQUESTS).filter(f => f.endsWith('.json')).map(f => readJson(path.join(REQUESTS, f))).filter(Boolean) } catch {}
   return files.map(f => readJson(path.join(REQ, f))).filter(Boolean)
     .map(r => ({ ...r, runId: runFor(r.conversationId) }))
+    .concat(ours)
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
 }
 
@@ -47,7 +52,8 @@ const NAMES = {
   instagram_schedule_reel: 'زمان‌بندی ریل اینستاگرام', welcome_message: 'پیام خوش‌آمد ربات', create_invite_link: 'لینک دعوت تلگرام',
   cancel_job: 'لغو کار سرور', hostinger_upload_public: 'آپلود عمومی (codex-media)', hostinger_delete_public: 'حذف فایل عمومی',
 }
-export const labelOf = r => r.tool === 'publish_reel' ? 'انتشار ریل اینستاگرام + پست تلگرام'
+const CONNECTION_NAMES = { 'instagram.reel': 'انتشار ریل اینستاگرام', 'youtube.upload': 'آپلود یوتیوب', 'telegram.video': 'ارسال ویدیو به تلگرام', 'drive.video': 'پشتیبان ویدیو در Drive' }
+export const labelOf = r => r.server === 'connections' ? CONNECTION_NAMES[r.tool] ?? r.tool : r.tool === 'publish_reel' ? 'انتشار ریل اینستاگرام + پست تلگرام'
   : r.tool === 'hostinger_upload_public' ? 'آپلود عمومی (codex-media) — همهٔ فایل‌های همین کار'
   : NAMES[r.tool] ?? `${r.server} · ${r.tool}`
 
@@ -74,6 +80,8 @@ function writeGrant(r, exp, k) {
 /** Approve or reject one pending request; the asking run is told. */
 export function decide(hash, approve, note = '') {
   const h = path.basename(String(hash))
+  const own = readJson(path.join(REQUESTS, `${h}.json`))
+  if (own) return decideConnection(own, approve, note)
   const f = path.join(REQ, `${h}.json`)
   const r = readJson(f)
   if (!r) throw new Error('این درخواست دیگر در صف نیست')
@@ -106,6 +114,26 @@ export function decide(hash, approve, note = '') {
     notify(runId, msg)
   }
   return { ...r, decision: approve ? 'approved' : 'rejected', runId }
+}
+
+/** A request from bin/publish.mjs: on approval the dashboard performs it itself and tells the run the result. */
+function decideConnection(r, approve, note) {
+  // Removed first, so one card can never run twice.
+  fs.rmSync(path.join(REQUESTS, `${r.hash}.json`))
+  const record = extra => {
+    fs.mkdirSync(DECIDED, { recursive: true })
+    fs.writeFileSync(path.join(DECIDED, `${r.hash}.json`), JSON.stringify({ ...r, decision: approve ? 'approved' : 'rejected', note, decidedAt: new Date().toISOString(), ...extra }, null, 2))
+  }
+  record({})
+  const about = `«${labelOf(r)}» (${r.hash.slice(0, 8)})`
+  if (!approve) notify(r.runId, `[پیام خودکار داشبورد] صاحب پروژه ${about} را رد کرد.${note ? ` یادداشت: ${note}` : ''} این کار را انجام نده و از راه دیگری هم نفرست.`)
+  else {
+    execute(r.tool, r.args).then(
+      result => { record({ result }); notify(r.runId, `[پیام خودکار داشبورد] صاحب پروژه ${about} را تأیید کرد و داشبورد آن را انجام داد. دوباره نفرست. نتیجه: ${JSON.stringify(result).slice(0, 1500)}`) },
+      err => { record({ error: String(err.message ?? err) }); notify(r.runId, `[پیام خودکار داشبورد] ${about} تأیید شد ولی انجام نشد: ${String(err.message ?? err).slice(0, 500)}. پیش از هر تلاش دوباره، در سرویس مقصد ببین چیزی فرستاده شده یا نه.`) },
+    )
+  }
+  return { ...r, decision: approve ? 'approved' : 'rejected' }
 }
 
 /** Replies now if the run waits for the owner; otherwise queues the note in run.json for flushGateNotes(). */

@@ -3,6 +3,7 @@
 // - propose: Saturday 09:00 local (or the first time the server is up after it): the list of archived media
 //   that may be deleted, shown as a card + macOS notification.
 // - delete: only after the owner approves that exact list in the dashboard; each file is re-hashed first.
+import { python } from './platform.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -21,7 +22,7 @@ function run(cmd, ...args) {
   if (running || !config.archiveRemote) return false
   fs.mkdirSync(OUT, { recursive: true })
   const err = fs.openSync(path.join(OUT, 'jobs.log'), 'a')
-  const p = spawn('/usr/bin/python3', ['-I', TOOL, cmd, ...args], { cwd: DIR, stdio: ['ignore', err, err] })
+  const p = spawn(python(), ['-I', TOOL, cmd, ...args], { cwd: DIR, stdio: ['ignore', err, err] })
   running = { cmd, since: new Date().toISOString() }
   p.on('exit', () => { running = null })
   return true

@@ -1,27 +1,21 @@
 // API spend for the dashboard's top bar and the per-run caps.
 // fal: wallet balance (and a daily baseline to show today's spend); Hedra: cost of each job
 // (the key has no usage:read scope, but every job carries its own `cost`); ElevenLabs:
-// characters of the current cycle. Keys come from the macOS Keychain, as the MCP launchers do.
+// characters of the current cycle. 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { secretOf } from './connections.mjs'
+import { macKeychain } from './platform.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const STATE = path.join(HERE, '.usage')
 fs.mkdirSync(STATE, { recursive: true })
 
-const keys = {}
+// Keys come from the Connections page; the older Keychain names still work on macOS.
 const keychain = (...services) => {
-  const k = services.join('|')
-  if (keys[k] !== undefined) return keys[k]
-  for (const s of services) {
-    try {
-      const v = execFileSync('security', ['find-generic-password', '-a', process.env.USER, '-s', s, '-w'], { timeout: 5000 }).toString().trim()
-      if (v) return (keys[k] = v)
-    } catch {}
-  }
-  return (keys[k] = null)
+  const id = services[0].includes('fal') ? 'fal' : services[0].includes('hedra') ? 'hedra' : 'elevenlabs'
+  return secretOf(id) || services.map(macKeychain).find(Boolean) || null
 }
 
 const cached = (ms, fn) => {
@@ -40,7 +34,7 @@ const writeJson = (f, v) => fs.writeFileSync(path.join(STATE, f), JSON.stringify
 
 export const falBalance = cached(45_000, async () => {
   const key = keychain('fal-api-key')
-  if (!key) throw new Error('کلید fal در Keychain نیست')
+  if (!key) throw new Error('کلید fal وصل نیست')
   const res = await fetch('https://api.fal.ai/v1/account/billing?expand=credits', { headers: { Authorization: `Key ${key}` }, signal: AbortSignal.timeout(10_000) })
   const d = await res.json()
   const balance = d?.credits?.current_balance
@@ -56,7 +50,7 @@ export const falBalance = cached(45_000, async () => {
 const hedraCosts = readJson('hedra-jobs.json', {})
 export async function hedraJobsSince(sinceIso) {
   const key = keychain('codex-hedra-v3-api-key', 'codex-hedra-api-key', 'hedra-api-key')
-  if (!key) throw new Error('کلید Hedra در Keychain نیست')
+  if (!key) throw new Error('کلید Hedra وصل نیست')
   const auth = key.includes(':') ? `Key ${key}` : `Bearer ${key}`
   const jobs = []
   let cursor = null
@@ -84,7 +78,7 @@ export async function hedraJobsSince(sinceIso) {
 /** Every paid fal job since `iso`, with the amount actually billed: [{ id, at, endpoint, cost }]. */
 export async function falJobsSince(iso) {
   const key = keychain('fal-api-key')
-  if (!key) throw new Error('کلید fal در Keychain نیست')
+  if (!key) throw new Error('کلید fal وصل نیست')
   const jobs = []
   let cursor = null
   for (let page = 0; page < 20; page++) {
@@ -120,7 +114,7 @@ export const hedraSummary = cached(120_000, async () => {
 
 export const elevenUsage = cached(300_000, async () => {
   const key = keychain('codex-elevenlabs-api-key')
-  if (!key) throw new Error('کلید ElevenLabs در Keychain نیست')
+  if (!key) throw new Error('کلید ElevenLabs وصل نیست')
   const d = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key }, signal: AbortSignal.timeout(10_000) }).then(r => r.json())
   return { used: d.character_count, limit: d.character_limit, tier: d.tier, resetAt: d.next_character_count_reset_unix ? new Date(d.next_character_count_reset_unix * 1000).toISOString() : null }
 })

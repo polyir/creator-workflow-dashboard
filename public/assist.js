@@ -9,7 +9,7 @@
   const saveTg = () => store.set('tgChat', T.chat)
   const typing = who => `<div class="msg assistant"><div class="who">${who}</div><span class="typing"><i></i><i></i><i></i></span></div>`
 
-  // ——— shared chat plumbing (answers come back through the bridge mod as `result` events) ———
+  // ——— shared chat plumbing (answers come back as `result` events) ———
   async function ask(state, purpose, extra, render) {
     const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: state.chat, purpose, model: S.modelOnce.chat, ...extra }) })
     const body = await res.json()

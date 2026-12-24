@@ -1,6 +1,6 @@
 // Creator Studio dashboard: a local server over the project's files.
-// Reads calendars, CSVs and folders; queues actions (new sessions, chat) in .queue/
-// for the Claude Code mod «iran-dashboard» to carry out; pushes changes over SSE.
+// Reads calendars, CSVs and folders; answers chat with the connected model; starts runs; pushes
+// changes over SSE.
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -16,7 +16,11 @@ import { spendOf } from './meter.mjs'
 import { getModels, isModel, resetModels, resolveModel, setModel } from './models.mjs'
 import { decide, flushGateNotes, labelOf, listRequests } from './gate.mjs'
 import { approveArchive, archiveStatus, skipArchive, startArchive } from './archive.mjs'
-import { APP, FFPROBE, config, setUiLang } from './config.mjs'
+import { APP, FFPROBE, config, getUiLang, setUiLang } from './config.mjs'
+import * as connections from './connections.mjs'
+import { answerChat } from './assistant.mjs'
+import { openPath } from './platform.mjs'
+import os from 'node:os'
 // Changes whenever the server restarts with new code: open pages compare it on reconnect and reload.
 const BUILD = String(Date.now())
 import { fromFa, faDateToIso, listCasts, listRecordingSheets, setArchived, setCastName } from './lib.mjs'
@@ -372,15 +376,18 @@ ${ok.map(r => `- [${kindOfFile(r.path)}] ${r.path}${r.note ? ` — ${r.note}` : 
 }
 
 const storyboardLine = on => on
-  ? `\nاستوری‌بورد مصور هم بساز (تیک من در داشبورد): هر صحنه یک قاب (تصویرها با Codex/Antigravity از طریق crossagent، طبق قاعدهٔ ابزارها)، و یک برگهٔ جمع‌بندی PNG. مسیر برگه و قاب‌ها را در progress.json زیر "images" بگذار تا در داشبورد دیده شوند.`
+  ? `\nاستوری‌بورد مصور هم بساز (تیک من در داشبورد): هر صحنه یک قاب (تصویرها با سرویس تصویر وصل‌شده، طبق قاعدهٔ ابزارها)، و یک برگهٔ جمع‌بندی PNG. مسیر برگه و قاب‌ها را در progress.json زیر "images" بگذار تا در داشبورد دیده شوند.`
   : ''
 
-/** Every new draft goes through GPT Sol 6.2 (Codex) before the owner sees it (user's decision, 2026-11-11). */
-const SOL = '`Series 2/tools/sol_polish.sh`'
-const solLine = what => `\n**بهبود متن با GPT Sol 6.2 (قاعدهٔ ثابت):** وقتی ${what} را نوشتی، پیش از نشان دادن به من ${SOL} \`<پوشه>\` را اجرا کن (Codex با مدل gpt-6.2-sol و اسکیل‌های اینستاگرام ما متن را بهتر می‌کند؛ چند دقیقه طول می‌کشد؛ اگر کمتر از ~۹ دقیقه است در پیش‌زمینه منتظر بمان، وگرنه هر پوشه را با \`node "${APP}/bin/bg.mjs" <run-id> "Sol 6.2 · <کد>" "zsh '${'Series 2/tools/sol_polish.sh'}' <پوشه>"\` راه بینداز و نوبتت را تمام کن تا داشبورد «منتظر Sol 6.2» نشان دهد و خودش ادامه را راه بیندازد؛ هرگز با nohup یا & که با پایان نوبت کشته می‌شود). بعد diff را با نسخهٔ پشتیبان \`_pre_sol/*.bak\` مقایسه کن و هر تغییری که به فکت، عدد، نقل‌قول، صفحهٔ منبع، مرز صادقانه یا قواعد پروژه (اصطلاحات مخاطب، تیزر پایان، لوگوها) خورده برگردان. در خلاصه برای من بنویس Sol چه چیزهایی را عوض کرد و تو کدام را برگرداندی و چرا. اگر Codex اجرا نشد، بگو و با پیش‌نویس خودت ادامه بده.`
+/** A project may ship its own second-reader script; without it the draft is simply reread once. */
+const SOL_SCRIPT = 'Series 2/tools/sol_polish.sh'
+const hasSol = () => fs.existsSync(path.join(ROOT, SOL_SCRIPT))
+const solLine = what => hasSol()
+  ? `\n**بهبود متن (قاعدهٔ ثابت):** وقتی ${what} را نوشتی، پیش از نشان دادن به من \`zsh "${SOL_SCRIPT}" <پوشه>\` را اجرا کن و تغییرها را با قواعد پروژه چک کن.`
+  : `\n**بازخوانی متن:** وقتی ${what} را نوشتی، پیش از نشان دادن به من یک بار با چشم ویراستار از نو بخوان و بهترش کن (بدون تغییر واقعیت‌ها).`
 
 // ——— production skills (checkboxes in the production window; dashboard/production-skills.json) ———
-const SKILL_ROOTS = [path.join(process.env.HOME, '.claude', 'skills'), path.join(process.env.HOME, '.claude', 'plugins'), path.join(APP, 'skills')]
+const SKILL_ROOTS = [path.join(os.homedir(), '.claude', 'skills'), path.join(os.homedir(), '.claude', 'plugins'), path.join(APP, 'skills')]
 const skillPathCache = new Map()
 function skillPath(dirName) {
   if (skillPathCache.has(dirName)) return skillPathCache.get(dirName)
@@ -413,9 +420,9 @@ function productionSkills() {
 
 /** Which tools may make this production's still images (checkboxes in the production window; none = project default). */
 const IMAGE_TOOLS = {
-  fal: { name: 'fal', how: 'با MCP `fal` (پیش از تولید برآورد هزینه، زیر سقف fal همین تولید)' },
-  codex: { name: 'Codex', how: 'با Codex از راه MCP `crossagent` (`delegate`، agent=codex، mode=implement، in_place=true)' },
-  antigravity: { name: 'Antigravity', how: 'فقط با ابزار تصویر داخلی خود Antigravity یعنی `generate_image` (Nano Banana 3). اگر خودت روی Antigravity هستی مستقیم همان را صدا بزن (زیرعامل `image-generator`)؛ اگر Claude هستی اجرا کن: `node "${APP}/bin/ag-image.mjs" <خروجی.jpg> "<پرامپت انگلیسی با نسبت تصویر>"` (در پیش‌زمینه با timeout برابر 600000، چند تا هم‌زمان هم می‌شود؛ خطای موقت سرور را خودش دوباره امتحان می‌کند؛ کد خروج ۱ یعنی عکس ساخته نمی‌شود و علتش در stderr است، پس منتظر فایل نمان). **ساختن این عکس‌ها با API فل، MCP فل یا هر API و سرویس دیگری ممنوع است**' },
+  connected: { name: 'سرویس تصویر وصل‌شده', how: `با \`node "${path.join(APP, 'bin', 'media.mjs')}" image\` (پیش از تولید پولی برآورد هزینه)` },
+  codex: { name: 'Codex', how: 'با ابزار تصویر خود Codex، یا اگر خودت Codex نیستی با `codex exec`' },
+  antigravity: { name: 'Antigravity', how: 'فقط با ابزار تصویر داخلی خود Antigravity یعنی `generate_image` (بدون سرویس پولی)' },
 }
 function imageToolsLine(ids) {
   const on = Object.keys(IMAGE_TOOLS).filter(k => Array.isArray(ids) && ids.includes(k))
@@ -579,9 +586,9 @@ ${body.text ? `راهنمای من: ${body.text}\n` : ''}پیشنهادت: مو�
     case 'polish': {
       if (!row?.folder) throw new Error('این ردیف هنوز پوشه و پیش‌نویس ندارد')
       return {
-        title: `بهبود متن ${row.code} با Sol 6.2`.slice(0, 58),
-        prompt: `متن ${row.code} («${row.topic}»، پوشهٔ \`${row.folder}\`) را با GPT Sol 6.2 بهتر کن: \`zsh "${SOL.slice(1, -1)}" "${row.folder}"\` را از ریشهٔ پروژه اجرا کن (در پس‌زمینه؛ چند دقیقه).
-بعد diff هر فایل را با \`${row.folder}/_pre_sol/*.bak\` مقایسه کن و هر تغییری را که به فکت، عدد، نقل‌قول، صفحهٔ منبع، مرز صادقانه یا قواعد پروژه (اصطلاحات مخاطب، تیزر پایان، لوگوها، خط‌های as- برگه‌های ضبط‌شده) خورده برگردان. برای تأیید من خلاصه کن: Sol چه عوض کرد، تو چه برگرداندی و چرا، و هوک ⭐ نهایی (stage: question). اگر رد کردم: \`zsh "${SOL.slice(1, -1)}" --revert "${row.folder}"\`. هیچ هزینه یا تولیدی نکن.`,
+        title: `بهبود متن ${row.code}`.slice(0, 58),
+        prompt: `متن ${row.code} («${row.topic}»، پوشهٔ \`${row.folder}\`) را بهتر کن.${solLine('متن')}
+هر تغییری را که به فکت، عدد، نقل‌قول، صفحهٔ منبع یا مرز صادقانه می‌خورد برگردان، و در پایان خلاصهٔ تغییرها را به من نشان بده (stage را question بگذار). تولید نکن.`,
       }
     }
     case 'apply-chat': {
@@ -598,8 +605,22 @@ ${body.text ? `راهنمای من: ${body.text}\n` : ''}پیشنهادت: مو�
 
 function enqueue(job) {
   const id = `${Date.now()}-${randomUUID().slice(0, 8)}`
-  fs.writeFileSync(path.join(QUEUE, 'pending', `${id}.json`), JSON.stringify({ id, createdAt: new Date().toISOString(), ...job }))
+  const record = { id, createdAt: new Date().toISOString(), ...job }
+  const claimed = path.join(QUEUE, 'claimed', `${id}.json`)
+  fs.writeFileSync(claimed, JSON.stringify(record))
+  // The result file is watched: writing it pushes the answer to the page.
+  answerChat(record).then(out => {
+    fs.writeFileSync(path.join(QUEUE, 'results', `${id}.json`), JSON.stringify({ id, at: new Date().toISOString(), type: record.type, ...out }))
+    fs.rmSync(claimed, { force: true })
+  })
   return id
+}
+
+// Questions left open by a restart are answered with an error instead of waiting for ever.
+for (const f of fs.readdirSync(path.join(QUEUE, 'claimed'))) {
+  const id = f.replace(/\.json$/, '')
+  if (!fs.existsSync(path.join(QUEUE, 'results', f))) fs.writeFileSync(path.join(QUEUE, 'results', f), JSON.stringify({ id, at: new Date().toISOString(), type: 'chat', ok: false, error: 'the server restarted before the model answered; ask again' }))
+  fs.rmSync(path.join(QUEUE, 'claimed', f), { force: true })
 }
 
 // ——— live updates ———
@@ -621,7 +642,7 @@ for (const rel of [FILES.reports, FILES.ytReports]) {
 }
 try {
   fs.watch(path.join(ROOT, 'Series 2'), { recursive: true }, (_, file) => {
-    if (file && /(^|\/)(recording\/[^/]+\.md|qa_sheet[^/]*\.md|cast\.json)$/.test(String(file))) changed()
+    if (file && /(^|\/)(recording\/[^/]+\.md|qa_sheet[^/]*\.md|cast\.json)$/.test(String(file).replaceAll('\\', '/'))) changed()
   })
 } catch {}
 fs.watch(path.join(QUEUE, 'results'), (_, file) => {
@@ -888,6 +909,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 409, { error: String(err.message ?? err) })
       }
     }
+    if (url.pathname.startsWith('/api/connections') || url.pathname === '/oauth/google') return await connectionRoutes(req, res, url)
     if (url.pathname === '/api/models') {
       if (req.method === 'GET') return json(res, 200, getModels())
       if (req.method === 'POST') {
@@ -998,7 +1020,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/open') {
       const body = await readBody(req)
-      execFile('open', [safePath(body.path ?? '')], () => {})
+      openPath(safePath(body.path ?? ''))
       return json(res, 200, { ok: true })
     }
     if (url.pathname === '/api/production/recordings') {
@@ -1102,4 +1124,46 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(PORT, '127.0.0.1', () => console.log(`Creator Studio dashboard on http://localhost:${PORT}`))
+// ——— connections ———
+async function connectionRoutes(req, res, url) {
+  const fail = (code, err) => json(res, code, { error: String(err.message ?? err) })
+  if (url.pathname === '/oauth/google') {
+    if (req.method !== 'GET') return fail(405, 'method')
+    try {
+      await connections.oauthFinish(url.searchParams)
+      return res.writeHead(303, { location: '/#connections' }).end()
+    } catch (err) {
+      return fail(400, err)
+    }
+  }
+  const [, , , id, action] = url.pathname.split('/')
+  try {
+    if (req.method === 'GET' && !id) return json(res, 200, connections.overview())
+    if (req.method === 'DELETE' && id) { connections.remove(id); return json(res, 200, connections.overview()) }
+    if (req.method !== 'POST' || !id) return fail(405, 'method')
+    const body = await readBody(req)
+    if (id === 'routes' && action) { connections.setRoute(action, body); return json(res, 200, connections.overview()) }
+    if (!action) {
+      const saved = connections.configure(id, body.fields ?? {}, body.type)
+      pushRuns()
+      return json(res, 200, { id: saved, ...connections.overview() })
+    }
+    if (action === 'test') return json(res, 200, { ...(await connections.test(id)), ...connections.overview() })
+    if (action === 'enable') { connections.enable(id); return json(res, 200, connections.overview()) }
+    if (action === 'login') { connections.cliLogin(id); return json(res, 200, { started: true }) }
+    if (action === 'authorize') return json(res, 200, { url: connections.oauthStart(id, `http://127.0.0.1:${PORT}`) })
+    return fail(404, 'not found')
+  } catch (err) {
+    return fail(400, err)
+  }
+}
+
+server.on('error', err => {
+  if (err.code !== 'EADDRINUSE') throw err
+  console.error(`Port ${PORT} is already in use: the dashboard may already be running at http://localhost:${PORT}. Set PORT to use another one.`)
+  process.exit(1)
+})
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Creator Studio dashboard on http://localhost:${PORT}`)
+  if (process.argv.includes('--open')) openPath(`http://localhost:${PORT}`)
+})

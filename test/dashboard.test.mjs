@@ -41,7 +41,7 @@ test('the dashboard starts on a fresh copy of the sample project and refuses oth
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'))
   const port = 4800 + Math.floor(Math.random() * 500)
   const child = spawn(process.execPath, ['server.mjs'], {
-    cwd: APP, env: { ...process.env, STUDIO_WORKSPACE: path.join(temp, 'workspace'), PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
+    cwd: APP, env: { ...process.env, STUDIO_WORKSPACE: path.join(temp, 'workspace'), STUDIO_DATA: path.join(temp, 'data'), STUDIO_RUNS: path.join(temp, 'runs'), STUDIO_MODELS: path.join(temp, 'models.json'), PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'],
   })
   t.after(() => { child.kill(); fs.rmSync(temp, { recursive: true, force: true }) })
   await new Promise((ok, fail) => { child.stdout.once('data', ok); child.once('exit', code => fail(new Error(`server exited with ${code}`))) })

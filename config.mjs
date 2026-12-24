@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { which } from './platform.mjs'
 
 export const APP = path.dirname(fileURLToPath(import.meta.url))
 const file = process.env.STUDIO_CONFIG ?? path.join(APP, 'studio.config.json')
@@ -15,7 +16,7 @@ let uiLang = config.language === 'en' ? 'en' : 'fa'
 export const setUiLang = lang => { if (lang === 'en' || lang === 'fa') uiLang = lang }
 export const getUiLang = () => uiLang
 
-export const FFPROBE = config.ffprobe || ['/opt/homebrew/opt/ffmpeg-full/bin/ffprobe', '/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find(p => fs.existsSync(p)) || 'ffprobe'
+export const FFPROBE = config.ffprobe || ['/opt/homebrew/opt/ffmpeg-full/bin/ffprobe', '/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'].find(p => fs.existsSync(p)) || which('ffprobe') || 'ffprobe'
 
 // First run: start from the example project so every tab has something to show.
 if (!fs.existsSync(WORKSPACE)) fs.cpSync(path.join(APP, 'example-workspace'), WORKSPACE, { recursive: true })

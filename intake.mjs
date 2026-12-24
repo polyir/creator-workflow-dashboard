@@ -1,10 +1,12 @@
 // Source intake: files dropped on the page or picked in Finder become a source.
-// The model (through the Claude Code bridge's chat job) names it: code, title, kind, note, folder;
+// The connected model names it: code, title, kind, note, folder;
 // this module then files it under reference/<folder>/, writes a README there and adds the SOURCES.md row.
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { getUiLang } from './config.mjs'
+import { pickFiles as chooseFiles, trash } from './platform.mjs'
 import { FILES, ROOT, cleanCategory, insertSource, parseCalendar, parseSources, readText, removeSource, safePath } from './lib.mjs'
 
 const INBOX = path.join(ROOT, 'reference', '_inbox')
@@ -29,20 +31,8 @@ export function saveUpload(req, batch, name) {
   })
 }
 
-/** Opens the macOS file chooser and answers the chosen paths (empty when cancelled). */
-export async function pickFiles() {
-  const script = [
-    'tell application "System Events" to activate',
-    'tell application "System Events" to set fs to choose file with prompt "منبع تازه برای Creator Studio" with multiple selections allowed',
-    'set out to ""',
-    'repeat with f in fs',
-    'set out to out & POSIX path of f & linefeed',
-    'end repeat',
-    'return out',
-  ]
-  const out = await run('osascript', script.flatMap(l => ['-e', l]), 600000)
-  return out.split('\n').map(s => s.trim()).filter(Boolean)
-}
+/** Opens the system file chooser and answers the chosen paths (empty when cancelled). */
+export const pickFiles = () => chooseFiles(getUiLang() === 'en' ? 'New source for Creator Studio' : 'منبع تازه برای Creator Studio')
 
 function srtText(raw) {
   return raw
@@ -190,7 +180,7 @@ export function sourceImpact(code) {
     const p = x.path.replace(/\/+$/, '')
     return p === rel || p.startsWith(`${rel}/`) || rel.startsWith(`${p}/`)
   })
-  if (!rel.startsWith('reference/') || rel.startsWith('reference/_inbox') || path.normalize(rel) !== rel) return { ...out, reason: 'فایل‌های بیرون از reference/ از اینجا پاک نمی‌شوند.' }
+  if (!rel.startsWith('reference/') || rel.startsWith('reference/_inbox') || path.posix.normalize(rel) !== rel) return { ...out, reason: 'فایل‌های بیرون از reference/ از اینجا پاک نمی‌شوند.' }
   if (shared.length) return { ...out, reason: `این مسیر با منبع ${shared.map(x => x.code).join('، ')} مشترک است، پس فایل‌ها می‌مانند.` }
   const full = safePath(rel)
   if (!fs.existsSync(full)) return { ...out, reason: 'فایلی در این مسیر پیدا نشد.' }
@@ -198,7 +188,7 @@ export function sourceImpact(code) {
 }
 
 const moveToTrash = rel => new Promise((resolve, reject) => {
-  execFile('/usr/bin/trash', [safePath(rel)], err => err ? reject(new Error(`انتقال به سطل زباله نشد: ${err.message}`)) : resolve())
+  trash(safePath(rel), path.join(ROOT, '.trash')).then(resolve, err => reject(new Error(`انتقال به سطل زباله نشد: ${err.message}`)))
 })
 
 /** Files first: if the Trash refuses, the row stays. Every removal is logged, since the project has no git history. */

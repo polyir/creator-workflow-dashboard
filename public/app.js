@@ -154,8 +154,7 @@ function onResult(r) {
   S.pending.delete(r.id)
   S.pending.delete(p.key)
   if (p.btn) { p.btn.disabled = false; p.btn.innerHTML = p.restore }
-  if (r.ok) toast('کارت جلسهٔ تازه آماده است', `«${p.title}»: در Claude Code روی کارت بزن تا جلسه شروع شود`, 'ok')
-  else toast('جلسه باز نشد', r.error ?? 'خطای ناشناخته', 'err')
+  if (!r.ok) toast('کار انجام نشد', r.error ?? 'خطای ناشناخته', 'err')
 }
 
 function toast(title, detail = '', kind = '') {
@@ -170,7 +169,7 @@ function toast(title, detail = '', kind = '') {
 const openFile = path => fetch('/api/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) })
 
 // ——— tabs (hash + remembered) ———
-const TABS = ['today', 'production', 'publish', 'insights', 'sources']
+const TABS = ['today', 'production', 'publish', 'insights', 'sources', 'connections']
 const TAB_ALIAS = { prod: 'production', pub: 'publish', an: 'insights', src: 'sources' }
 function showTab(name, opts = {}) {
   name = TAB_ALIAS[name] ?? name
@@ -1144,11 +1143,11 @@ function renderRuns() {
   const now = Date.now()
   const shown = S.runs.filter(r => isLive(r) || (!r.closed && now - Date.parse(r.endedAt ?? r.startedAt) < 6 * 3600e3))
   const auth = S.runner && !S.runner.loggedIn
-    ? `<div class="banner"><b>اجرای پس‌زمینه هنوز وارد حساب نشده.</b> برای اینکه دکمه‌ها بی‌درنگ کار را شروع کنند، یک بار در Terminal این را بزن و وارد حساب Claude شو:<code dir="ltr">"${esc(S.runner.cli)}" auth login</code></div>`
+    ? `<div class="banner"><b>هنوز هیچ مدلی وصل نیست.</b> برای شروع کار، Claude Code، Codex یا کلید API یک مدل را در «اتصال‌ها» وصل کن. <button type="button" class="btn sm primary" data-goto="connections">باز کردن اتصال‌ها</button></div>`
     : ''
   const usesAg = S.models?.tasks.some(t => S.models.models.find(m => m.id === t.model)?.engine === 'antigravity')
   const ag = S.runner && S.runner.antigravity === false && usesAg
-    ? `<div class="banner"><b>Antigravity باز نیست.</b> کارهایی که روی مدل‌های Antigravity هستند تا باز شدن برنامهٔ Antigravity شروع نمی‌شوند؛ آن را باز کن، یا برای یک بار از چیپ مدل کنار دکمه Claude را انتخاب کن.</div>`
+    ? `<div class="banner"><b>Antigravity باز نیست.</b> کارهایی که روی مدل‌های Antigravity هستند تا باز شدن برنامهٔ Antigravity شروع نمی‌شوند؛ آن را باز کن، یا برای یک بار از چیپ مدل کنار دکمه مدل دیگری انتخاب کن.</div>`
     : ''
   el.hidden = !shown.length && !auth && !gate && !ag && !arch
   el.innerHTML = `${auth}${ag}${gate}${arch}${shown.length ? `<div class="runs-head">${I('clock', 17)}<b>فرایندها</b><span class="t3" style="font-size:12px">${fa(shown.filter(r => r.state === 'running').length)} در حال اجرا · ${fa(shown.filter(needsYou).length)} منتظر تو${shown.some(r => r.state === 'external') ? ` · ${fa(shown.filter(r => r.state === 'external').length)} منتظر مدل دیگر` : ''}</span><span class="grow"></span><button type="button" class="btn ghost sm" data-history="1">${I('history', 14)}تاریخچه</button></div><div class="runs">${shown.map(runCard).join('')}</div>` : ''}`
@@ -1424,13 +1423,14 @@ async function showProduce(c, series) {
 }
 
 // ——— which tools may make this production's images (none ticked = project default) ———
-const IMAGE_TOOLS = [['fal', 'fal', 'پولی، زیر سقف fal'], ['codex', 'Codex', 'از راه crossagent'], ['antigravity', 'Antigravity', 'Nano Banana 3 داخلی، بدون fal یا API دیگر']]
+const IMAGE_TOOLS = [['connected', 'سرویس تصویر وصل‌شده', 'از صفحهٔ اتصال‌ها؛ ممکن است پولی باشد'], ['codex', 'Codex', 'ابزار تصویر Codex'], ['antigravity', 'Antigravity', 'ابزار تصویر داخلی Antigravity']]
+const imageTools = () => IMAGE_TOOLS.filter(([id]) => id === 'connected' || S.models?.models.some(m => m.engine === id))
 function imgBox() {
   const on = store.get('imageTools', [])
   return `<div class="box" id="img-tools">
     <h5>${I('sparkles', 14)}تولید عکس‌ها با</h5>
-    <div class="wish-sk">${IMAGE_TOOLS.map(([id, label, hint]) => `<label class="sk${on.includes(id) ? ' on' : ''}" title="${esc(hint)}"><input type="checkbox" value="${id}" ${on.includes(id) ? 'checked' : ''}/><span>${label}</span></label>`).join('')}</div>
-    <div class="t3 wish-hint">عکس‌ها فقط با ابزارهایی ساخته می‌شوند که تیک بزنی. Antigravity با ابزار داخلی خودش (Nano Banana 3) می‌سازد، نه با fal یا API دیگر. هیچ تیکی = قاعدهٔ همیشگی پروژه.</div>
+    <div class="wish-sk">${imageTools().map(([id, label, hint]) => `<label class="sk${on.includes(id) ? ' on' : ''}" title="${esc(hint)}"><input type="checkbox" value="${id}" ${on.includes(id) ? 'checked' : ''}/><span>${label}</span></label>`).join('')}</div>
+    <div class="t3 wish-hint">عکس‌ها فقط با ابزارهایی ساخته می‌شوند که تیک بزنی. هیچ تیکی = قاعدهٔ همیشگی پروژه.</div>
   </div>`
 }
 const imgPick = () => $$('#img-tools input:checked').map(i => i.value)
@@ -2099,7 +2099,7 @@ function pollIntake(id, n) {
     if (!intakes.has(id)) return
     const r = await fetch(`/api/sources/intake?id=${encodeURIComponent(id)}`).then(x => x.json()).catch(() => null)
     if (r && r.ok !== undefined) return onIntake(r)
-    if (r?.state === 'pending' && n === 3) intakes.get(id)?.status('در صف؛ پل داشبورد در Claude Code باید روشن باشد…')
+    if (r?.state === 'pending' && n === 3) intakes.get(id)?.status('مدل هنوز در حال کار است…')
     pollIntake(id, n + 1)
   }, 5000)
 }
@@ -2197,20 +2197,22 @@ function bindIntake() {
 }
 
 // ——— models: a default per job, and a one-time choice beside each button ———
-/** Models a picker may offer: bridge jobs only Claude; an open run only models of its own engine. */
+/** Models a picker may offer: direct jobs skip Antigravity; an open run keeps its engine (and API service). */
 function modelsFor(key) {
-  const all = S.models?.models ?? [], eng = id => all.find(m => m.id === id)?.engine ?? 'claude'
-  if (isRunKey(key)) { const cur = eng(baseModel(key)); return all.filter(m => m.engine === cur) }
-  return S.models?.tasks.find(t => t.key === key)?.bridge ? all.filter(m => m.engine === 'claude') : all
+  const all = S.models?.models ?? []
+  if (isRunKey(key)) {
+    const cur = all.find(m => m.id === baseModel(key))
+    const run = S.runs.find(r => r.id === key.slice(4))
+    const engine = cur?.engine ?? run?.engine ?? 'claude'
+    return all.filter(m => m.engine === engine && (engine !== 'api' || m.provider === (cur?.provider ?? String(run?.model).split(':')[0])))
+  }
+  return S.models?.tasks.find(t => t.key === key)?.direct ? all.filter(m => m.engine !== 'antigravity') : all
 }
 const isAg = run => (run?.engine ?? S.models?.models.find(m => m.id === run?.model)?.engine) === 'antigravity'
 /** Why a picker offers fewer models than the full list (shown under the options). */
 function modelNote(key) {
-  if (S.models?.tasks.find(t => t.key === key)?.bridge) return 'این کار از پل داشبورد در Claude Code اجرا می‌شود، پس فقط مدل‌های Claude را دارد.'
-  if (isRunKey(key)) {
-    const run = S.runs.find(r => r.id === key.slice(4))
-    return isAg(run) ? 'این فرایند روی Antigravity شروع شده و وسط کار به Claude عوض نمی‌شود.' : 'این فرایند روی Claude شروع شده و وسط کار به Antigravity عوض نمی‌شود؛ برای Neon، Hydrogen یا Helium، فرایند تازه شروع کن.'
-  }
+  if (isRunKey(key)) return 'موتور و سرویس یک فرایند وسط کار عوض نمی‌شود؛ برای مدل دیگر، فرایند تازه شروع کن.'
+  if (S.models?.tasks.find(t => t.key === key)?.direct) return 'این کار را خود داشبورد جواب می‌دهد و روی Antigravity اجرا نمی‌شود.'
   return ''
 }
 function modelLabel(id) { return S.models?.models.find(m => m.id === id)?.label ?? id ?? '…' }
@@ -2242,7 +2244,7 @@ function openModelPop(chip) {
   pop.className = 'mpop'
   pop.setAttribute('role', 'menu')
   pop.innerHTML = `<div class="mpop-head">${isRunKey(key) ? 'مدل از این پاسخ به بعد' : `${esc(noEmoji(S.models.tasks.find(t => t.key === key)?.label))}: فقط همین یک بار`}</div>
-    ${modelsFor(key).map(m => `<button type="button" role="menuitemradio" aria-checked="${m.id === current}" class="mpop-opt${m.id === current ? ' on' : ''}" data-mpick="${m.id}">
+    ${modelsFor(key).map(m => `<button type="button" role="menuitemradio" aria-checked="${m.id === current}" class="mpop-opt${m.id === current ? ' on' : ''}" data-mpick="${esc(m.id)}">
       <b>${esc(m.label)}</b>${m.id === base ? `<span class="badge series">${isRunKey(key) ? 'فعلی' : 'پیش‌فرض'}</span>` : ''}<span class="faint">${esc(m.hint)}</span></button>`).join('')}
     ${modelNote(key) ? `<div class="mpop-note faint">${modelNote(key)}</div>` : ''}
     <button type="button" class="mpop-foot" data-msettings="1">${I('settings', 14)}تغییر پیش‌فرض‌ها</button>`
@@ -2272,14 +2274,27 @@ document.addEventListener('keydown', e => {
   chip.focus?.()
 }, true)
 
+/** <option>s of the models, grouped by the service they come from. */
+function modelOptions(list, current) {
+  const groups = [...new Set(list.map(m => m.group))]
+  return groups.map(g => `<optgroup label="${esc(g)}">${list.filter(m => m.group === g).map(m => `<option value="${esc(m.id)}"${m.id === current ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</optgroup>`).join('')
+}
 function renderModels() {
+  const all = S.models.models
+  const link = `<button type="button" class="btn sm" data-mconnect="1">${I('link', 14)}اتصال‌ها</button>`
+  if (!all.length) {
+    $('#detail-body').innerHTML = `<p>هنوز هیچ مدلی وصل نیست. اول یک سرویس را وصل کن.</p>${link}`
+    $('#detail-foot').innerHTML = ''
+    return
+  }
   const groups = [...new Set(S.models.tasks.map(t => t.group))]
-  $('#detail-body').innerHTML = `<p class="t3" style="margin:0;font-size:12.5px">مدل پیش‌فرض هر کار را اینجا تعیین کن. <b>Neon</b> (Orchestrator)، <b>Hydrogen</b> (Gemini 4، High) و <b>Helium</b> (Gemini، High) در Antigravity اجرا می‌شوند و توکن Claude مصرف نمی‌کنند؛ کارهای انتشار و آپلودش از کارت «منتظر تأیید تو» می‌گذرند. «گفتگو با مشاور» و «شناسایی منبع» از پل Claude Code اجرا می‌شوند و فقط Claude دارند. برای یک مورد استثنایی، چیپ مدل کنار دکمهٔ همان کار را بزن؛ آن انتخاب فقط همان یک بار اعمال می‌شود.</p>
+  $('#detail-body').innerHTML = `<p class="t3" style="margin:0;font-size:12.5px">این فهرست از سرویس‌هایی می‌آید که در «اتصال‌ها» وصل کرده‌ای. برای یک مورد استثنایی، چیپ مدل کنار دکمهٔ همان کار را بزن.</p>
+    <div class="box"><h5>مدل پیش‌فرض همهٔ کارها</h5><select class="input mselect" data-mset="_default" aria-label="مدل پیش‌فرض همهٔ کارها">${modelOptions(all, S.models.defaultModel)}</select></div>
     ${groups.map(g => `<div class="box"><h5>${esc(noEmoji(g))}</h5>${S.models.tasks.filter(t => t.group === g).map(t => `<div class="mrow">
       <div class="mrow-t"><b>${esc(noEmoji(t.label))}</b><div class="faint">${esc(t.hint)}</div></div>
-      <div class="seg" role="group" aria-label="مدل ${esc(noEmoji(t.label))}">${modelsFor(t.key).map(m => `<button type="button" class="${m.id === t.model ? 'on' : ''}" aria-pressed="${m.id === t.model}" data-mset="${esc(t.key)}" data-mid="${m.id}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join('')}</div>
+      <select class="input mselect" data-mset="${esc(t.key)}" aria-label="مدل ${esc(noEmoji(t.label))}"><option value="">همان پیش‌فرض</option>${modelOptions(modelsFor(t.key), t.isSet ? t.model : '')}</select>
     </div>`).join('')}</div>`).join('')}`
-  $('#detail-foot').innerHTML = `<button type="button" class="btn ghost" data-mreset="1">${I('refresh', 15)}بازگشت به پیشنهاد اولیه</button>`
+  $('#detail-foot').innerHTML = `<button type="button" class="btn ghost" data-mreset="1">${I('refresh', 15)}بازگشت به پیشنهاد اولیه</button>${link}`
 }
 function showModels() {
   if (!S.models) return toast('فهرست مدل‌ها هنوز نیامده')
@@ -2302,10 +2317,19 @@ async function saveModels(body) {
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#models-btn')) { S.lastFocus = $('#models-btn'); return showModels() }
-  const set = e.target.closest('[data-mset]')
-  if (set) return saveModels({ key: set.dataset.mset, model: set.dataset.mid })
+  if (e.target.closest('[data-mconnect]')) { closeDrawer(); return showTab('connections') }
   if (e.target.closest('[data-mreset]')) return saveModels({ reset: true })
 })
+
+document.addEventListener('change', e => {
+  const set = e.target.closest?.('[data-mset]')
+  if (set) saveModels({ key: set.dataset.mset, model: set.value })
+})
+/** The connections page changed which models exist. */
+window.reloadModels = () => Promise.all([
+  fetch('/api/models').then(r => r.json()).then(m => { S.models = m; refreshChips() }),
+  fetch('/api/runner').then(r => r.json()).then(r => { S.runner = r; renderRuns() }),
+]).catch(() => {})
 
 // ——— command palette + run history ———
 function initExtras() {

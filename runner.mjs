@@ -1,86 +1,34 @@
-// Runs dashboard jobs as headless Claude Code processes (`claude -p`), one folder per run in .runs/.
-// A run whose model has engine "antigravity" (models.mjs) runs each turn as bin/ag-turn.mjs instead: same
-// files, same states; the Antigravity conversation id lives in ag.json. Pause = cancel the invocation.
-// Each turn is a detached `sh` (its own process group) so pause/stop reach claude and every child it
-// started; a run outlives a server restart because its state is files: run.json, out.jsonl, progress.json.
+// Runs dashboard jobs, one folder per run in .runs/. The engine follows the run's model (models.mjs):
+// Claude Code (`claude -p`), Codex (`codex exec`), Antigravity (bin/ag-turn.mjs) or, for any language model
+// API, the built-in agent (bin/api-agent.mjs). Each turn is a detached bin/turn.mjs (its own process group)
+// so pause and stop reach the engine and every child it started; a run outlives a server restart because
+// its state is files: run.json, out.jsonl, progress.json.
 import { APP, getUiLang } from './config.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { ROOT } from './lib.mjs'
-import { engineOf, modelInfo } from './models.mjs'
+import { engineOf, isModel, modelInfo } from './models.mjs'
+import { antigravityReady, availableModels as getAvailable, claudeCommand, claudeEnv, cliCommand, cliStatus, llmConnection, overview } from './connections.mjs'
+import { childEnv, isWin, killTree } from './platform.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-export const RUNS = path.join(HERE, '.runs')
+export const RUNS = process.env.STUDIO_RUNS ?? path.join(HERE, '.runs')
 fs.mkdirSync(RUNS, { recursive: true })
 
-const APP_CLI = path.join(process.env.HOME, 'Library/Application Support/Claude/claude-code')
+export { antigravityReady }
 
-/** The newest Claude Code CLI the desktop app installed, or `claude` on PATH. */
-export function cliPath() {
-  if (process.env.DASHBOARD_CLI) return process.env.DASHBOARD_CLI
-  try {
-    const versions = fs.readdirSync(APP_CLI).filter(v => /^\d+\.\d+\.\d+$/.test(v))
-      .sort((a, b) => a.split('.').map(Number).reduce((r, x, i) => r || x - b.split('.').map(Number)[i], 0)).reverse()
-    for (const v of versions) {
-      for (const h of fs.readdirSync(path.join(APP_CLI, v))) {
-        const p = path.join(APP_CLI, v, h, 'claude.app/Contents/MacOS/claude')
-        if (fs.existsSync(p)) return p
-      }
-    }
-  } catch {}
-  return 'claude'
-}
-
-/** Long-lived token from `claude setup-token`, kept in Keychain item `claude-dashboard-oauth-token`.
- *  Without it the runs fall back to the normal login, which expires about every 30 days. */
-const TOKEN_ITEM = 'claude-dashboard-oauth-token'
-let tokenCache = { at: 0, value: '' }
-function dashboardToken() {
-  if (Date.now() - tokenCache.at < 5 * 60_000) return tokenCache.value
-  let value = ''
-  try {
-    value = execFileSync('security', ['find-generic-password', '-a', process.env.USER, '-s', TOKEN_ITEM, '-w'], { timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
-  } catch {}
-  tokenCache = { at: Date.now(), value }
-  return value
-}
-
-/** A clean environment: the desktop session's own auth proxy must not leak into the runs. */
-export const cleanEnv = () => {
-  const token = dashboardToken()
-  return {
-    HOME: process.env.HOME,
-    USER: process.env.USER,
-    LANG: 'en_US.UTF-8',
-    PATH: `/opt/homebrew/opt/ffmpeg-full/bin:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
-    ...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
-  }
-}
-
-let authCache = { at: 0, value: null }
+/** Whether any engine can run a job, for the page's warning. */
 export function authStatus() {
   if (process.env.DASHBOARD_CLI) return { loggedIn: true, cli: process.env.DASHBOARD_CLI, stub: true }
-  if (Date.now() - authCache.at < 30_000 && authCache.value) return authCache.value
-  try {
-    const out = execFileSync(cliPath(), ['auth', 'status'], { env: cleanEnv(), timeout: 15_000 }).toString()
-    authCache = { at: Date.now(), value: { ...JSON.parse(out), cli: cliPath() } }
-  } catch (err) {
-    let parsed = null
-    try { parsed = JSON.parse(String(err.stdout ?? '')) } catch {}
-    authCache = { at: Date.now(), value: { loggedIn: false, ...(parsed ?? { error: String(err.message ?? err) }), cli: cliPath() } }
-  }
-  return authCache.value
+  const models = getAvailable()
+  return { loggedIn: models.length > 0, engines: [...new Set(models.map(m => m.group))] }
 }
 
 const dir = id => path.join(RUNS, path.basename(id))
 
-/** Whether the Antigravity app is open and its local agent API reachable (bin/ag-env.sh). */
-export function antigravityReady() {
-  try { execFileSync('/bin/sh', [path.join(HERE, 'bin', 'ag-env.sh')], { timeout: 10_000, stdio: 'ignore' }); return true } catch { return false }
-}
 const readJson = (p, d = null) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return d } }
 const writeJson = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2))
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
@@ -88,6 +36,32 @@ const alive = pid => { try { process.kill(pid, 0); return true } catch { return 
 const capsRule = caps => caps ? `
 SPENDING CAPS for this run, set by the person: fal at most $${caps.fal}, Hedra at most $${caps.hedra}. Estimate the cost before each generation (fal_pricing; Hedra Character-3 ≈ $0.025 per second at 540p) and keep a running total in progress.json as "spend": {"fal": <usd>, "hedra": <usd>}. If the next step would cross a cap, stop and ask instead. The dashboard also measures real spend and pauses you if a cap is crossed.
 ` : ''
+
+const en = () => getUiLang() === 'en'
+const say = (fa, english) => (en() ? english : fa)
+
+/** What media and publishing services this install has, and how a run uses them. */
+function servicesRule(id) {
+  const data = overview()
+  const media = path.join(APP, 'bin', 'media.mjs')
+  const usage = {
+    voice: 'voice --text-file <file> --voice <voice id> --out <file.mp3>   (list voices: voices)',
+    image: 'image --prompt "<text>" --out <file.png>',
+    video: 'video --prompt "<text>" [--image <first frame>] --model <endpoint> --out <file.mp4>',
+    music: 'music --prompt "<text>" --seconds <n> --out <file.mp3>',
+    sfx: 'sfx --prompt "<text>" --out <file.mp3>',
+    transcribe: 'transcribe --file <audio or video> --out <file.json>',
+  }
+  const lines = data.capabilities.filter(c => c.active).map(c => `- ${c.id}: ${c.active.name}${c.active.model ? ` (${c.active.model})` : ''} → node "${media}" ${usage[c.id]}`)
+  const publishing = data.connections.filter(c => c.group === 'publish' && c.status === 'connected').map(c => c.id)
+  return `
+CONNECTED SERVICES (the owner's Connections page). Use these for media, whatever tools the project's documents name:
+${lines.join('\n') || '- none'}
+Other fal or Hedra models: node "${media}" call <fal|hedra> <model> --input <input.json>. Details: node "${media}" help.
+A job with no service above is not connected: say so and ask the owner to connect one. (Your own MCP tools for the same service are fine too.)
+${publishing.length ? `PUBLISHING through the connections (${publishing.join(', ')}): node "${path.join(APP, 'bin', 'publish.mjs')}" ${id} help. It only files a request; the owner approves it on the dashboard, the dashboard performs it and tells you the result. End your turn after filing.` : ''}
+`
+}
 
 const RULES = (id, caps) => `
 You are running headless, started from the dashboard (${APP}). The person (the owner) does not see you work; they see only your progress file and, when your turn ends, your last message, and they answer through the dashboard (your next turn is their reply). Write every message to them in ${getUiLang() === 'en' ? 'English (also the progress fields that ask for Persian, and every question)' : 'Persian'}, short and plain.
@@ -108,7 +82,8 @@ LONG JOBS AND OTHER MODELS — never end your turn just to wait for something th
 (never nohup/&/disown: background children of your turn are killed when the turn ends), set progress stage "working" with a step like «منتظر Sol 6.2», then end your turn. The dashboard shows «منتظر <label>» and resumes you automatically with each job's exit code and output when all of them have ended.
 Never wait for a file with a blind loop (until/for … sleep … [ -s file ]): if the command that makes it fails, the file never comes and you sit idle. Wait for the command itself (its exit code), and read its error output before trying again.
 
-Follow the project's memory and rules as in any session.${capsRule(caps)}`
+Follow the project's memory and rules as in any session (read CLAUDE.md or AGENTS.md first if present).
+${servicesRule(id)}${capsRule(caps)}`
 
 export function listRuns() {
   return fs.readdirSync(RUNS).filter(d => fs.existsSync(path.join(RUNS, d, 'run.json'))).map(getRun).filter(Boolean)
@@ -127,8 +102,8 @@ export function getRun(id) {
   if (run.state === 'running' && exit === null && alive(run.pid) && turnEnded(d, run)) {
     run.resultSeenAt ??= new Date().toISOString()
     if (Date.now() - Date.parse(run.resultSeenAt) > 15_000) {
-      try { process.kill(-run.pid, 'SIGTERM') } catch {}
-      setTimeout(() => { try { process.kill(-run.pid, 'SIGKILL') } catch {} }, 5000)
+      killTree(run.pid)
+      setTimeout(() => killTree(run.pid, 'SIGKILL'), 5000)
       run.lingered = true
     }
     writeJson(path.join(d, 'run.json'), run)
@@ -190,11 +165,11 @@ export function resumeExternal() {
 
 /** Whether this turn's output already holds its `result` event. */
 function turnEnded(d, run) {
-  return tail(path.join(d, 'out.jsonl'), run.logOffset).includes('"type":"result"')
+  return /"type":"(result|turn\.completed|turn\.failed)"/.test(tail(path.join(d, 'out.jsonl'), run.logOffset))
 }
 
 // ——— usage limit (the 5-hour window) ———
-const LIMIT_RE = /usage limit|hit your (?:\w+ )?limit|limit (?:reached|will reset)|resets? at|5-hour limit|rate_limit_error|429/i
+const LIMIT_RE = /usage limit|hit your (?:\w+ )?limit|limit (?:reached|will reset)|resets? at|5-hour limit|rate_limit_error|\b429\b/i
 
 const tail = (f, from) => {
   try {
@@ -208,15 +183,24 @@ const tail = (f, from) => {
 function limitOf(d, run) {
   const out = tail(path.join(d, 'out.jsonl'), run.logOffset)
   const err = tail(path.join(d, 'err.log'), run.errOffset)
-  let text = ''
+  let text = '', said = '', succeeded = false
   for (const l of out.split('\n')) {
     try {
       const ev = JSON.parse(l)
-      if (ev.type === 'result' && (ev.is_error || LIMIT_RE.test(String(ev.result)))) text = String(ev.result ?? '')
-      if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) if (b.type === 'text' && LIMIT_RE.test(b.text) && b.text.length < 400) text = b.text
+      if (ev.type === 'result') {
+        succeeded = !ev.is_error
+        if (ev.is_error || (LIMIT_RE.test(String(ev.result)) && String(ev.result).length < 400)) text = String(ev.result ?? '')
+      }
+      if (ev.type === 'turn.completed') succeeded = true
+      if (ev.type === 'turn.failed') { succeeded = false; text = String(ev.error?.message ?? '') }
+      if (ev.type === 'assistant') for (const b of ev.message?.content ?? []) if (b.type === 'text' && LIMIT_RE.test(b.text) && b.text.length < 400) said = b.text
     } catch {}
   }
-  if (!LIMIT_RE.test(text) && LIMIT_RE.test(err)) text = err.trim().split('\n').filter(l => LIMIT_RE.test(l)).pop() ?? ''
+  // A turn that finished may still mention limits or leave warnings on stderr; only a failed one counts those.
+  if (!succeeded) {
+    if (!LIMIT_RE.test(text)) text = said || text
+    if (!LIMIT_RE.test(text)) text = err.trim().split('\n').filter(l => LIMIT_RE.test(l)).pop() ?? ''
+  }
   if (!LIMIT_RE.test(text)) return null
   return { text: text.slice(0, 300), resetAt: resetTime(text) }
 }
@@ -280,6 +264,15 @@ function parseLog(f) {
       }
     }
     if (ev.type === 'user' && ev.origin === 'dashboard') activity.push({ kind: 'user', text: ev.text })
+    // Codex events.
+    const item = ev.item
+    if (ev.type === 'item.completed' && item?.type === 'agent_message') { lastText = item.text; activity.push({ kind: 'text', text: String(item.text).slice(0, 300) }) }
+    if (ev.type === 'item.completed' && item && !['agent_message', 'reasoning', 'todo_list', 'error'].includes(item.type)) activity.push({ kind: 'tool', text: codexLine(item) })
+    if (ev.type === 'turn.completed') {
+      result = { isError: false, text: lastText }
+      usage.tokens += Number(ev.usage?.input_tokens ?? 0) + Number(ev.usage?.output_tokens ?? 0)
+    }
+    if (ev.type === 'turn.failed') result = { isError: true, text: ev.error?.message ?? '' }
     if (ev.type === 'result') {
       result = { isError: ev.is_error, cost: ev.total_cost_usd, ms: ev.duration_ms, text: ev.result }
       usage.cost += Number(ev.total_cost_usd ?? 0)
@@ -298,6 +291,27 @@ function toolLine(b) {
   return `${name}${arg ? ` — ${String(arg).replace(/\s+/g, ' ').slice(0, 140)}` : ''}`
 }
 
+function codexLine(item) {
+  const what = item.command ?? item.query ?? item.tool ?? item.changes?.map(c => c.path).join(', ') ?? ''
+  const name = item.type === 'command_execution' ? 'shell' : item.type === 'mcp_tool_call' ? `${item.server} › ${item.tool}` : item.type
+  return `${name}${what ? ` — ${String(what).replace(/\s+/g, ' ').slice(0, 140)}` : ''}`
+}
+
+const codexThread = d => {
+  try { return fs.readFileSync(path.join(d, 'out.jsonl'), 'utf8').match(/"type":"thread\.started","thread_id":"([\w-]+)"/)?.[1] ?? null } catch { return null }
+}
+
+/** Starts one turn through bin/turn.mjs, detached. */
+function launch(d, run, { file, args, stdin, env }) {
+  const spec = path.join(d, `turn-${Date.now()}.json`)
+  fs.writeFileSync(spec, JSON.stringify({ file, args, cwd: ROOT, stdinFile: stdin, outFile: path.join(d, 'out.jsonl'), errFile: path.join(d, 'err.log'), exitFile: path.join(d, 'exit') }))
+  const child = spawn(process.execPath, [path.join(HERE, 'bin', 'turn.mjs'), spec], { cwd: ROOT, env, detached: true, stdio: 'ignore', windowsHide: true })
+  child.unref()
+  Object.assign(run, { pid: child.pid, state: 'running', stopRequested: false, agPaused: false, capHit: null, turns: (run.turns ?? 0) + 1, lastTurnAt: new Date().toISOString() })
+  writeJson(path.join(d, 'run.json'), run)
+  return getRun(run.id)
+}
+
 function turn(id, text, { isFirst }) {
   const d = dir(id)
   const run = readJson(path.join(d, 'run.json'))
@@ -307,41 +321,55 @@ function turn(id, text, { isFirst }) {
   run.errOffset = size('err.log')
   fs.writeFileSync(path.join(d, `prompt-${Date.now()}.txt`), text)
   if (!isFirst) fs.appendFileSync(path.join(d, 'out.jsonl'), `${JSON.stringify({ type: 'user', origin: 'dashboard', text })}\n`)
-  const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`
-  if (engineOf(run.model) === 'antigravity') {
+  const engine = engineOf(run.model)
+  const info = modelInfo(run.model)
+  const reminder = say('(یادآوری: قواعد اجرای داشبورد در پیام اول همین گفتگو؛ progress.json را به‌روز نگه دار.)', '(Reminder: the dashboard rules are in the first message of this conversation; keep progress.json current.)')
+  const promptFile = body => { const f = path.join(d, `stdin-${Date.now()}.txt`); fs.writeFileSync(f, body); return f }
+  if (engine === 'antigravity') {
     // No system prompt flag here: the rules lead the first message; later turns get a one-line reminder.
-    const body = isFirst ? `${RULES(id, run.caps)}\n\n---\n\n${text}`
-      : `${text}\n\n(یادآوری: قواعد اجرای داشبورد در پیام اول همین گفتگو؛ progress.json را به‌روز نگه دار.)`
-    const pf = path.join(d, `ag-prompt-${Date.now()}.txt`)
-    fs.writeFileSync(pf, body)
-    const script = `${q(process.execPath)} ${q(path.join(HERE, 'bin', 'ag-turn.mjs'))} ${q(d)} ${q(pf)} ${isFirst ? 'first' : 'next'} 2>> ${q(path.join(d, 'err.log'))} < /dev/null; echo $? > ${q(path.join(d, 'exit'))}`
-    const child = spawn('/bin/sh', ['-c', script], { cwd: ROOT, env: cleanEnv(), detached: true, stdio: 'ignore' })
-    child.unref()
-    Object.assign(run, { pid: child.pid, state: 'running', stopRequested: false, agPaused: false, capHit: null, turns: (run.turns ?? 0) + 1, lastTurnAt: new Date().toISOString() })
-    writeJson(path.join(d, 'run.json'), run)
-    return getRun(id)
+    const pf = promptFile(isFirst ? `${RULES(id, run.caps)}\n\n---\n\n${text}` : `${text}\n\n${reminder}`)
+    return launch(d, run, { file: process.execPath, args: [path.join(HERE, 'bin', 'ag-turn.mjs'), d, pf, isFirst ? 'first' : 'next'], env: childEnv() })
   }
+  if (engine === 'codex') {
+    const codex = cliCommand('codex')
+    if (!codex) throw new Error(say('Codex نصب نیست.', 'Codex is not installed.'))
+    const thread = isFirst ? null : codexThread(d)
+    const pf = promptFile(thread ? `${text}\n\n${reminder}` : `${RULES(id, run.caps)}\n\n---\n\n${text}`)
+    const flags = ['--json', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check', ...(info.model ? ['-m', info.model] : [])]
+    return launch(d, run, { file: codex.file, args: [...codex.args, 'exec', ...(thread ? ['resume', ...flags, thread] : flags), '-'], stdin: pf, env: childEnv() })
+  }
+  if (engine === 'api') {
+    fs.writeFileSync(path.join(d, 'rules.txt'), RULES(id, run.caps))
+    return launch(d, run, { file: process.execPath, args: [path.join(HERE, 'bin', 'api-agent.mjs'), d], stdin: promptFile(text), env: childEnv() })
+  }
+  const claude = claudeCommand()
+  if (!claude) throw new Error(say('Claude Code نصب نیست.', 'Claude Code is not installed.'))
   const args = [
-    '-p', text,
+    ...claude.args, '-p',
     '--output-format', 'stream-json', '--verbose',
     '--permission-mode', 'bypassPermissions',
     '--append-system-prompt', RULES(id, run.caps),
     ...(run.model ? ['--model', run.model] : []),
     ...(isFirst ? ['--session-id', run.sessionId] : ['--resume', run.sessionId]),
   ]
-  const script = `${q(cliPath())} ${args.map(q).join(' ')} >> ${q(path.join(d, 'out.jsonl'))} 2>> ${q(path.join(d, 'err.log'))} < /dev/null; echo $? > ${q(path.join(d, 'exit'))}`
-  const child = spawn('/bin/sh', ['-c', script], { cwd: ROOT, env: cleanEnv(), detached: true, stdio: 'ignore' })
-  child.unref()
-  Object.assign(run, { pid: child.pid, state: 'running', stopRequested: false, agPaused: false, capHit: null, turns: (run.turns ?? 0) + 1, lastTurnAt: new Date().toISOString() })
-  writeJson(path.join(d, 'run.json'), run)
-  return getRun(id)
+  return launch(d, run, { file: claude.file, args, stdin: promptFile(text), env: claudeEnv() })
+}
+
+/** Throws unless the model can run a job now. */
+function ensureReady(model) {
+  if (!model) throw new Error(say('هیچ مدلی وصل نیست؛ از صفحهٔ «اتصال‌ها» یکی را وصل کن.', 'No model is connected; connect one on the Connections page.'))
+  const engine = engineOf(model)
+  if (engine === 'antigravity' && !antigravityReady()) throw new Error(say('Antigravity باز نیست؛ اپ را باز کن و دوباره بزن', 'Antigravity is not open; open the app and try again'))
+  if (engine !== 'antigravity' && !isModel(model)) {
+    const info = modelInfo(model)
+    const why = engine === 'api' ? !llmConnection(info.provider)?.key && !llmConnection(info.provider)?.keyless : !process.env.DASHBOARD_CLI && !cliStatus(info.provider, true).loggedIn
+    if (why) throw new Error(say('این مدل الان وصل نیست؛ صفحهٔ «اتصال‌ها» را ببین.', 'This model is not connected now; check the Connections page.'))
+  }
 }
 
 export function startRun({ kind, code = null, series = null, title, prompt, caps = null, model = null }) {
+  ensureReady(model)
   const engine = engineOf(model)
-  if (engine === 'antigravity') {
-    if (!antigravityReady()) throw new Error('Antigravity باز نیست؛ اپ را باز کن و دوباره بزن')
-  } else if (!authStatus().loggedIn) throw new Error('Claude Code برای اجرای پس‌زمینه وارد حساب نشده است (claude auth login)')
   const live = code && listRuns().find(r => r.code === code && ['running', 'paused', 'waiting', 'limited', 'external'].includes(r.state))
   if (live) throw new Error(`برای ${code} یک فرایند باز هست؛ همان را ادامه بده یا متوقفش کن`)
   const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${randomUUID().slice(0, 6)}`
@@ -360,8 +388,10 @@ export function replyRun(id, text, model = null) {
   if (run.state === 'running' || (run.state === 'paused' && !run.agPaused)) throw new Error('فرایند هنوز در حال کار است؛ صبر کن تا نوبتش تمام شود، یا متوقفش کن')
   const p = readJson(path.join(dir(id), 'progress.json'), {})
   writeJson(path.join(dir(id), 'progress.json'), { ...p, stage: 'working', step: 'در حال انجام پاسخ تو…' })
-  if (model && engineOf(model) !== engineOf(run.model)) throw new Error('موتور این فرایند (Claude یا Antigravity) وسط کار عوض نمی‌شود؛ یک فرایند تازه شروع کن')
-  if (engineOf(run.model) === 'antigravity' && !antigravityReady()) throw new Error('Antigravity باز نیست؛ اپ را باز کن و دوباره بفرست')
+  if (model && (engineOf(model) !== engineOf(run.model) || (engineOf(model) === 'api' && modelInfo(model).provider !== modelInfo(run.model).provider))) {
+    throw new Error(say('موتور یا سرویس این فرایند وسط کار عوض نمی‌شود؛ یک فرایند تازه شروع کن', 'A run cannot switch engine or service half way; start a new one'))
+  }
+  ensureReady(model ?? run.model)
   if (model) updateRun(id, { model, ...(engineOf(model) === 'antigravity' ? { agModel: modelInfo(model).agModel } : {}) })
   return turn(id, text, { isFirst: false })
 }
@@ -370,10 +400,10 @@ export function signalRun(id, action) {
   const d = dir(id)
   const run = readJson(path.join(d, 'run.json'))
   if (!run) throw new Error('فرایند پیدا نشد')
-  const group = sig => { try { process.kill(-run.pid, sig) } catch { try { process.kill(run.pid, sig) } catch {} } }
-  const ag = engineOf(run.model) === 'antigravity'
-  // Antigravity works in its own app, so freezing our poller would not stop it: pause cancels the
-  // invocation instead; «ادامه» (or a reply) continues the same conversation with the caps in force now.
+  const group = sig => killTree(run.pid, sig)
+  // Antigravity works in its own app and Windows cannot freeze a process: there pause cancels the turn
+  // (agPaused); «ادامه» (or a reply) continues the same conversation with the caps in force now.
+  const ag = engineOf(run.model) === 'antigravity' || isWin
   if (action === 'pause' && run.state === 'running' && ag) { group('SIGTERM'); run.agPaused = true }
   else if (action === 'pause' && run.state === 'running') { group('SIGSTOP'); run.state = 'paused' }
   else if (action === 'resume' && run.agPaused && ['paused', 'waiting'].includes(run.state)) {
@@ -382,7 +412,7 @@ export function signalRun(id, action) {
   else if (action === 'resume' && run.state === 'paused') { group('SIGCONT'); run.state = 'running' }
   else if (action === 'stop') {
     run.stopRequested = true
-    for (const j of jobsOf(d)) if (!j.ended) { try { process.kill(-j.pid, 'SIGTERM') } catch {} }
+    for (const j of jobsOf(d)) if (!j.ended) { killTree(j.pid) }
     if (run.state === 'paused' && !run.agPaused) group('SIGCONT')
     if (!run.agPaused || run.state === 'running') { group('SIGTERM'); setTimeout(() => group('SIGKILL'), 4000) }
     run.state = 'stopped'

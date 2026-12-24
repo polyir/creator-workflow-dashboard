@@ -12,7 +12,7 @@
     "keychainItem": "telegram-bot-token"
   },
   "archiveRemote": "",
-  "defaultModel": "claude-sonnet-5-6",
+  "defaultModel": "",
   "language": "fa",
   "folders": {},
   "logos": {
