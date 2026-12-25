@@ -1,11 +1,14 @@
 // Voice, image, video, music, sound effect and transcription calls on whichever service is connected for
 // the job (Connections page → "Which service does what"). Used by bin/media.mjs, which runs call.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
-import { definition, llmConnection, route, saved, secretOf } from './connections.mjs'
+import { cliCommand, definition, elevenUrl, llmConnection, route, saved, secretOf } from './connections.mjs'
+import { HOME, childEnv, killTree } from './platform.mjs'
 
-const ELEVEN = 'https://api.elevenlabs.io/v1'
+const ELEVEN = elevenUrl()
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' }
 const mimeOf = f => MIME[path.extname(f).toLowerCase()] ?? 'application/octet-stream'
 export const dataUri = file => `data:${mimeOf(file)};base64,${fs.readFileSync(file).toString('base64')}`
@@ -79,6 +82,83 @@ export async function hedra(model, input, out, note = () => {}) {
   return { job_id: id, file: out ? await download(url, out) : undefined, result: out ? undefined : job }
 }
 
+// ——— ElevenLabs images and video (Pro plan or above) ———
+const inline = file => ({ type: 'inline_base64', content_base64: fs.readFileSync(file).toString('base64'), mime_type: mimeOf(file) })
+const PRO = 'ElevenLabs images and video need a Pro plan or above. Make pictures with Codex instead, and build the video from them with: node bin/assemble.mjs help'
+
+export async function elevenFlow(kind, body, out, note = () => {}) {
+  const headers = { 'xi-api-key': secretOf('elevenlabs') }
+  let job
+  try { job = await (await request(`${ELEVEN}/flows/${kind}`, json(headers, body))).json() } catch (err) {
+    throw new Error(/HTTP 402/.test(err.message) ? PRO : err.message)
+  }
+  note(`generation_id: ${job.id}`)
+  for (let i = 0; job.status !== 'completed'; i++) {
+    if (job.status === 'failed') throw new Error(`ElevenLabs ${kind}: ${job.error_message ?? job.failure_reason}`)
+    if (i > 450) throw new Error(`ElevenLabs ${kind} did not finish; its id is ${job.id}`)
+    await pause(Number(process.env.STUDIO_POLL_MS ?? 4000))
+    job = await (await request(`${ELEVEN}/flows/${kind}/${encodeURIComponent(job.id)}`, { headers })).json()
+  }
+  return { generation_id: job.id, file: await download(job.content_url, out) }
+}
+
+/** The request for a clip: a talking head when there is audio, else a text- or image-to-video clip. */
+export function elevenVideoBody(model, args) {
+  if (args.audio) {
+    if (!args.image) throw new Error('a talking head needs both --image (the face) and --audio')
+    return { model_id: /aurora/.test(model) ? model : 'creatify-aurora', image: inline(args.image), audio: inline(args.audio), resolution: '720p' }
+  }
+  const seconds = Number(args.seconds) || (/^veo/.test(model) ? 8 : 5)
+  return {
+    model_id: model, prompt: args.prompt, aspect_ratio: args.aspect ?? '9:16', resolution: '720p',
+    duration_secs: /^veo/.test(model) ? [4, 6, 8].find(d => d >= seconds) ?? 8 : Math.round(seconds),
+    ...(args.image ? { start_frame: inline(args.image) } : {}),
+  }
+}
+
+// ——— images with Codex, on the person's ChatGPT plan ———
+const PICTURE = /\.(png|jpe?g|webp)$/i
+/** Picture files under `dir` written after `since`, newest first. */
+function pictures(dir, since, depth = 2) {
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return [] }
+  return entries.flatMap(e => {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) return depth ? pictures(full, since, depth - 1) : []
+    return PICTURE.test(e.name) && fs.statSync(full).mtimeMs >= since ? [full] : []
+  }).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
+}
+
+async function codexImage(args, out, note) {
+  const cmd = cliCommand('codex')
+  if (!cmd) throw new Error('Codex is not installed; open the Connections page')
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-image-'))
+  const since = Date.now() - 2000
+  const aspect = args.aspect ?? '9:16'
+  const prompt = `Use your built-in image generation tool to make exactly one picture with aspect ratio ${aspect}${args.image ? ', based on the attached picture' : ''}. Save it as image.png in the current folder. Do not draw it with code and do nothing else.\n\nThe picture: ${args.prompt}`
+  note('codex: drawing (this can take a few minutes)')
+  try {
+    let log = ''
+    await new Promise((ok, fail) => {
+      const flags = ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-C', work, ...(args.image ? [`--image=${path.resolve(args.image)}`] : []), '-']
+      const child = spawn(cmd.file, [...cmd.args, ...flags], { env: childEnv(), detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+      const timer = setTimeout(() => { killTree(child.pid); fail(new Error('Codex took more than 10 minutes to draw')) }, 600_000)
+      for (const stream of [child.stdout, child.stderr]) stream.on('data', d => { log = (log + d).slice(-4000) })
+      child.on('error', fail)
+      child.on('close', () => { clearTimeout(timer); ok() })
+      child.stdin.on('error', () => {})
+      child.stdin.end(prompt)
+    })
+    // Codex keeps its own copy under generated_images; used when it did not copy the picture into the folder.
+    const made = pictures(work, since).find(f => path.basename(f) !== path.basename(args.image ?? ''))
+      ?? pictures(path.join(process.env.CODEX_HOME ?? path.join(HOME, '.codex'), 'generated_images'), since)[0]
+    if (!made) throw new Error(`Codex made no picture: ${log.trim().split('\n').slice(-4).join(' ').slice(-400)}`)
+    return { file: write(out, fs.readFileSync(made)) }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
+}
+
 // ——— a service added by the person ———
 export const fill = (value, values) => {
   if (typeof value === 'string') return value.replace(/\{(prompt|text|voice|model|image|key)\}/g, (_, k) => values[k] ?? '')
@@ -128,6 +208,7 @@ export async function media(cap, args, note = () => {}) {
   const out = args.out || path.join('media', `${cap}-${Date.now()}.${{ voice: 'mp3', image: 'png', video: 'mp4', music: 'mp3', sfx: 'mp3', transcribe: 'json' }[cap]}`)
   const extra = args.input ?? {}
   const done = result => ({ provider: r.provider, model, ...result })
+  if (r.provider === 'codex') return done(await codexImage(args, out, note))
 
   if (definition(r.provider)?.custom) {
     const values = { prompt: args.prompt ?? args.text, text: args.text ?? args.prompt, voice: args.voice || r.voice, model, image: args.image ? dataUri(args.image) : args.file ? dataUri(args.file) : '' }
@@ -136,7 +217,8 @@ export async function media(cap, args, note = () => {}) {
   if (r.provider === 'elevenlabs') {
     const headers = { 'xi-api-key': secretOf('elevenlabs') }
     if (cap === 'voice') {
-      const voice = args.voice || r.voice
+      // With no voice chosen anywhere, the first one of the account speaks.
+      const voice = args.voice || r.voice || (await voices())[0]?.id
       if (!voice) throw new Error('give a voice id (--voice); list them with: media.mjs voices')
       const res = await request(`${ELEVEN}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, json(headers, { text: args.text, model_id: model, ...extra }))
       return done({ file: write(out, Buffer.from(await res.arrayBuffer())) })
@@ -147,6 +229,11 @@ export async function media(cap, args, note = () => {}) {
       form.set('file', await fs.openAsBlob(args.file, { type: mimeOf(args.file) }), path.basename(args.file))
       for (const [k, v] of Object.entries(extra)) form.set(k, String(v))
       return done({ file: write(out, await (await request(`${ELEVEN}/speech-to-text`, { method: 'POST', headers, body: form })).text()) })
+    }
+    if (cap === 'image') return done(await elevenFlow('image', { model_id: model, prompt: args.prompt, aspect_ratio: args.aspect ?? '9:16', ...(args.image ? { images: [inline(args.image)] } : {}), ...extra }, out, note))
+    if (cap === 'video') {
+      const body = { ...elevenVideoBody(model, args), ...extra }
+      return done({ ...(await elevenFlow('video', body, out, note)), model: body.model_id })
     }
     const [endpoint, body] = cap === 'music'
       ? ['music', { prompt: args.prompt, force_instrumental: true, ...(args.seconds ? { music_length_ms: Math.round(args.seconds * 1000) } : {}), ...extra }]

@@ -8,6 +8,9 @@
   const open = new Set()
   const picks = new Map() // connection id → Set of ticked models, kept across redraws
   let data = null
+  let setup = null
+  let voiceList = null // the voices of the ElevenLabs account, once asked
+  let timer = 0
 
   const GROUPS = [
     ['agent', 'برنامه‌های روی این کامپیوتر', 'با حساب خودت کار می‌کنند و کلید API نمی‌خواهند.'],
@@ -28,15 +31,122 @@
     return out
   }
 
+  async function setupApi(path = '', body) {
+    const res = await fetch(`/api/setup${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined)
+    const out = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`)
+    return out
+  }
+
   function update(out) {
     if (out.connections) data = out
+    voiceList = null
     render()
+    refresh()
     window.reloadModels?.()
+  }
+
+  /** The setup card. While something is running or being signed in to, it is read again every few seconds. */
+  async function refresh(expect) {
+    clearTimeout(timer)
+    let next
+    try { next = await setupApi() } catch { return }
+    const busy = next.sample?.state === 'running' || Object.values(next.installs).some(i => i.state === 'running')
+    const changed = JSON.stringify(next) !== JSON.stringify(setup)
+    const connected = setup && (next.codex.loggedIn !== setup.codex.loggedIn || next.tools !== setup.tools)
+    setup = next
+    if (changed) drawStart()
+    if (connected) { try { data = await api(''); render(); window.reloadModels?.() } catch {} }
+    if (busy || (expect > 0 && !next.codex.loggedIn)) timer = setTimeout(() => refresh(expect - 1), 3000)
+  }
+
+  async function loadVoices() {
+    if (voiceList || data.capabilities.find(c => c.id === 'voice')?.active?.provider !== 'elevenlabs') return
+    voiceList = []
+    try { voiceList = await api('/voices'); render() } catch {}
   }
 
   async function load() {
     try { data = await api('') } catch (err) { el().innerHTML = `<div class="empty">${esc(err.message)}</div>`; return }
+    voiceList = null
     render()
+    refresh()
+  }
+
+  // ——— start here ———
+  const step = (done, title, body) => `<li class="cx-step${done ? ' done' : ''}"><span class="cx-num">${done ? icon('check', 14) : ''}</span><div><b>${title}</b>${body}</div></li>`
+  const installState = tool => {
+    const job = setup.installs[tool]
+    if (job?.state === 'running') return `<div class="t3">در حال نصب… چند دقیقه طول می‌کشد.</div>`
+    if (job?.state === 'failed') return `<div class="cx-msg bad" dir="ltr">${esc(job.log.slice(-400))}</div>`
+    return ''
+  }
+  const installing = tool => setup.installs[tool]?.state === 'running'
+
+  function startCard() {
+    if (!setup) return ''
+    const s = setup
+    const agent = s.codex.loggedIn
+      ? `<div class="t3">Codex وصل است.</div>`
+      : `<div class="t3">با اشتراک ChatGPT خودت کار می‌کند؛ کلید API نمی‌خواهد.</div>
+         ${installState('codex')}
+         <div class="cx-acts">${s.codex.installed
+    ? `<button type="button" class="btn primary sm" data-start="login">ورود با ChatGPT</button>`
+    : `<button type="button" class="btn primary sm" data-start="install" data-tool="codex"${installing('codex') ? ' disabled' : ''}>نصب Codex</button>`}</div>
+         ${s.model && !s.pictures ? `<div class="t3">مدل دیگری وصل است، ولی تصویرسازی با اشتراک ChatGPT به Codex نیاز دارد.</div>` : ''}`
+    const voice = s.elevenlabs
+      ? `<div class="t3">ElevenLabs وصل است.</div>`
+      : `<div class="t3">برای صدا، موسیقی و زیرنویس.</div>
+         <form class="cx-key"><input class="input" type="password" name="key" dir="ltr" autocomplete="off" placeholder="کلید API" aria-label="کلید API"/><button type="submit" class="btn primary sm">وصل کن</button>
+         <a class="btn ghost sm" href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noopener">${icon('external', 13)}گرفتن کلید</a></form>`
+    const tools = s.tools
+      ? `<div class="t3">نصب است.</div>`
+      : `<div class="t3">FFmpeg تصویر و صدا را به ویدیو تبدیل می‌کند.</div>${installState('ffmpeg')}
+         <div class="cx-acts"><button type="button" class="btn primary sm" data-start="install" data-tool="ffmpeg"${installing('ffmpeg') ? ' disabled' : ''}>نصب ابزار ویدیو</button></div>`
+    const job = s.sample
+    const sample = `<div class="cx-acts"><button type="button" class="btn sm${s.canSample ? ' primary' : ''}" data-start="sample"${s.canSample && job?.state !== 'running' ? '' : ' disabled'}>${icon('play', 13)}ساخت ویدیوی نمونه</button>
+        ${job?.state === 'running' ? `<span class="t3">${esc(job.step)}</span>` : s.canSample ? `<span class="t3">۲ تصویر و دو جمله صدا؛ کمی از سهمیهٔ حساب‌هایت خرج می‌شود.</span>` : ''}</div>
+      ${job?.state === 'failed' ? `<div class="cx-msg bad" dir="auto">${esc(job.error)}</div>` : ''}
+      ${job?.state === 'done' ? `<video class="cx-video" controls playsinline src="/api/media?path=${encodeURIComponent(job.file)}"></video><div class="t3" dir="ltr">${esc(job.file)}</div>` : ''}`
+    return `<section class="card cx-start"><div class="sec-h">${icon('sparkles', 18)}<h2>از اینجا شروع کن</h2><span class="sub">سه مرحله، بدون ترمینال.</span></div>
+      <ol class="cx-steps">${step(s.codex.loggedIn || (s.model && s.pictures), '۱. دستیار نویسنده و سازنده (Codex)', agent)}${step(s.elevenlabs, '۲. صدا (ElevenLabs)', voice)}${step(s.tools, '۳. ابزار ویدیو', tools)}</ol>
+      <div class="cx-can"><b>الان چه کارهایی می‌شود کرد</b><ul>${s.can.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? icon('check', 13) : icon('x', 13)}<span>${esc(c.label)}${c.how ? `<small>${esc(c.how)}</small>` : ''}</span></li>`).join('')}</ul></div>
+      ${sample}</section>`
+  }
+  function drawStart() {
+    const box = document.getElementById('cx-start')
+    if (box) box.innerHTML = startCard()
+  }
+
+  async function startAct(button) {
+    const what = button.dataset.start
+    button.disabled = true
+    try {
+      if (what === 'install') { setup = await setupApi('/install', { tool: button.dataset.tool }); drawStart(); refresh() }
+      if (what === 'login') { await api('/codex/login', 'POST', {}); note('مرورگر برای ورود باز می‌شود', 'بعد از ورود همین‌جا منتظر بمان', 'ok'); refresh(100) }
+      if (what === 'sample') {
+        if (!confirm('ویدیوی نمونه از سهمیهٔ Codex و ElevenLabs تو کمی خرج می‌کند. ساخته شود؟')) { button.disabled = false; return }
+        setup = await setupApi('/sample', {}); drawStart(); refresh()
+      }
+    } catch (err) {
+      note('انجام نشد', err.message, 'err')
+      button.disabled = false
+    }
+  }
+
+  async function saveKey(form) {
+    const key = form.elements.key.value.trim()
+    if (!key) return
+    form.querySelector('[type="submit"]').disabled = true
+    try {
+      await api('/elevenlabs', 'POST', { fields: { key } })
+      const tested = await api('/elevenlabs/test', 'POST', {})
+      update(tested)
+      note(tested.ok ? 'وصل شد' : 'آزمایش موفق نبود', tested.message, tested.ok ? 'ok' : 'err')
+    } catch (err) {
+      note('ذخیره نشد', err.message, 'err')
+      form.querySelector('[type="submit"]').disabled = false
+    }
   }
 
   // ——— drawing ———
@@ -94,8 +204,10 @@
         const chosen = c.chosen?.provider === current ? c.chosen : null
         return `<div class="cx-route" data-cap="${c.id}"><b>${esc(c.label)}</b>
           ${c.options.length ? `<select class="input" data-r="provider" aria-label="سرویس">${c.options.map(o => `<option value="${o.id}"${o.id === current ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
-          <input class="input" data-r="model" dir="ltr" value="${esc(chosen?.model ?? '')}" placeholder="${esc(c.options.find(o => o.id === current)?.defaultModel || 'شناسهٔ مدل')}" aria-label="شناسهٔ مدل"/>
-          ${c.id === 'voice' ? `<input class="input" data-r="voice" dir="ltr" value="${esc(chosen?.voice ?? '')}" placeholder="شناسهٔ صدا (voice id)" aria-label="شناسهٔ صدا"/>` : '<span></span>'}`
+          ${current === 'codex' ? '<span></span>' : ''}<input${current === 'codex' ? ' hidden' : ''} class="input" data-r="model" dir="ltr" value="${esc(chosen?.model ?? '')}" placeholder="${esc(c.options.find(o => o.id === current)?.defaultModel || 'شناسهٔ مدل')}" aria-label="شناسهٔ مدل"/>
+          ${c.id !== 'voice' ? '<span></span>' : current === 'elevenlabs' && voiceList?.length
+    ? `<select class="input" data-r="voice" aria-label="صدای گوینده"><option value="">صدای اول حساب</option>${voiceList.map(v => `<option value="${esc(v.id)}"${v.id === chosen?.voice ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`
+    : `<input class="input" data-r="voice" dir="ltr" value="${esc(chosen?.voice ?? '')}" placeholder="شناسهٔ صدا (voice id)" aria-label="شناسهٔ صدا"/>`}`
           : '<span class="t3 cx-none">سرویسی وصل نیست؛ از فهرست پایین یکی را وصل کن.</span>'}
         </div>`
       }).join('')}</div></section>`
@@ -114,10 +226,11 @@
   function render() {
     if (!data) return
     el().innerHTML = `<p class="cx-intro">هر سرویسی را که داری اینجا وصل کن؛ مدل‌ها و تولیدها فقط از همین‌ها استفاده می‌کنند. کلیدها فقط روی همین کامپیوتر ذخیره می‌شوند.</p>
-      ${data.models ? '' : '<div class="banner"><b>برای شروع، دست‌کم یک مدل لازم است:</b> یکی از برنامه‌ها یا API مدل‌های زیر را وصل کن.</div>'}
+      <div id="cx-start">${startCard()}</div>
       ${routes()}
       ${GROUPS.map(([group, title, hint]) => `<section class="card"><div class="sec-h"><h2 class="h-sm">${title}</h2><span class="sub">${hint}</span></div>
         <div class="cx-grid">${data.connections.filter(c => c.group === group).map(card).join('')}${group === 'model' ? customForm('llm') : group === 'media' ? customForm('media') : ''}</div></section>`).join('')}`
+    loadVoices()
   }
 
   // ——— actions ———
@@ -163,8 +276,13 @@
 
   function bind() {
     const root = el()
-    root.addEventListener('submit', e => { e.preventDefault(); submit(e.target) })
-    root.addEventListener('click', e => { const b = e.target.closest('[data-cx]'); if (b) act(b) })
+    root.addEventListener('submit', e => { e.preventDefault(); e.target.classList.contains('cx-key') ? saveKey(e.target) : submit(e.target) })
+    root.addEventListener('click', e => {
+      const start = e.target.closest('[data-start]')
+      if (start) return startAct(start)
+      const b = e.target.closest('[data-cx]')
+      if (b) act(b)
+    })
     root.addEventListener('toggle', e => {
       const id = e.target.dataset?.id
       if (id) e.target.open ? open.add(id) : open.delete(id)

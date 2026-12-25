@@ -1328,7 +1328,10 @@ function renderUsage() {
     ${el ? row('ElevenLabs', `${enCompact(el.used)} / ${enCompact(el.limit)}`, `کاراکتر این دوره${el.tier ? ` · ${esc(el.tier)}` : ''} · تمدید ${new Date(el.resetAt).toLocaleDateString(G, { day: 'numeric', month: 'short' })}`, `<div class="meter"><i class="${elPct > 85 ? 'warn' : ''}" style="width:${elPct}%"></i></div>`) : row('ElevenLabs', '—', esc(u.eleven?.error ?? ''), '', true)}`
 }
 
-const capSlider = (key, label, max, step, hint) => `<div class="cap">
+/** Only a connected, measured service gets a spending cap. */
+const capped = key => S.models?.services?.[key] !== false
+const hasCaps = () => capped('fal') || capped('hedra')
+const capSlider = (key, label, max, step, hint) => !capped(key) ? '' : `<div class="cap">
     <div class="cap-top"><b>${label}</b><span class="grow"></span><b class="num cap-val" id="cap-${key}-val">${usd(S.caps[key])}</b></div>
     <input type="range" id="cap-${key}" min="0" max="${max}" step="${step}" value="${S.caps[key]}" aria-label="سقف ${label}" />
     <div class="cap-scale t3"><span>$0</span><span>${hint}</span><span>$${max}</span></div>
@@ -1388,7 +1391,7 @@ function showConvert(c, series) {
           ? 'زیر ۳ دقیقه، بدون هوک و تیزر، کارت پایانی فقط نوشتاری، بدون کاور، صدای ‎−23 LUFS (روش نسخه‌های تلویزیونی G و N).'
           : 'هوک می‌ماند، کارت پایانی با دعوت به سابسکرایب، کاور ۱۶:۹، صدای ‎−14 LUFS. آپلود روی یوتیوب جزو این کار نیست.'}</div></div>
       ${logoBox(t)}
-      <div class="box"><h5>${I('wallet', 14)}سقف هزینه</h5>${capSlider('fal', 'fal', 20, 0.25, S.usage?.fal?.balance !== undefined ? `موجودی ${usd(S.usage.fal.balance)}` : '')}${capSlider('hedra', 'Hedra', 10, 0.25, '')}</div>`
+      ${hasCaps() ? `<div class="box"><h5>${I('wallet', 14)}سقف هزینه</h5>${capSlider('fal', 'fal', 20, 0.25, S.usage?.fal?.balance !== undefined ? `موجودی ${usd(S.usage.fal.balance)}` : '')}${capSlider('hedra', 'Hedra', 10, 0.25, '')}</div>` : ''}`
     bindCaps(); bindLogos()
     $$('[data-target]').forEach(b => b.addEventListener('click', () => { S.convertTarget = b.dataset.target; store.set('convertTarget', S.convertTarget); draw() }))
   }
@@ -1408,12 +1411,12 @@ async function showProduce(c, series) {
   $('#detail-body').innerHTML = `
     ${dcard(r, r.hook, r.family)}
     ${msteps(r)}
-    <div class="box">
+    ${hasCaps() ? `<div class="box">
       <h5>${I('wallet', 14)}سقف هزینهٔ این تولید</h5>
       ${capSlider('fal', 'fal', 20, 0.25, fal?.balance !== undefined ? `موجودی ${usd(fal.balance)}` : '')}
       ${capSlider('hedra', 'Hedra', 10, 0.25, 'Character-3 ≈ ۲٫۵ سنت هر ثانیه')}
       <div class="t3" style="font-size:12px;line-height:1.8">فرایند پیش از هر تولید هزینه را تخمین می‌زند و زیر این سقف می‌ماند. داشبورد هم هزینهٔ واقعی را هر ۴۰ ثانیه می‌سنجد (fal از کاهش موجودی، Hedra از هزینهٔ هر کار) و اگر از سقف رد شد فرایند را مکث می‌کند تا تو سقف را بالا ببری یا متوقفش کنی. صفر یعنی بدون آن سرویس.</div>
-    </div>
+    </div>` : ''}
     ${imgBox()}
     ${wishBox(r)}
     ${recBox(r)}

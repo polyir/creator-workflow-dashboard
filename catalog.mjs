@@ -138,8 +138,8 @@ export const CUSTOM = {
 
 export const CAPABILITIES = [
   { id: 'voice', label: t('صدا (گفتار)', 'Voice (speech)'), native: { elevenlabs: 'eleven_v4', openai: 'gpt-4o-mini-tts' } },
-  { id: 'image', label: t('تصویر', 'Images'), native: { fal: 'fal-ai/flux/dev', openai: 'gpt-image-1', gemini: 'gemini-2.5-flash-image' } },
-  { id: 'video', label: t('ویدیو', 'Video'), native: { fal: '', hedra: '' } },
+  { id: 'image', label: t('تصویر', 'Images'), native: { codex: '', fal: 'fal-ai/flux/dev', openai: 'gpt-image-1', gemini: 'gemini-2.5-flash-image', elevenlabs: 'gemini-3.1-flash-image' } },
+  { id: 'video', label: t('ویدیو', 'Video'), native: { fal: '', hedra: '', elevenlabs: 'veo-3.1-fast-generate-001' } },
   { id: 'music', label: t('موسیقی', 'Music'), native: { elevenlabs: '', fal: '' } },
   { id: 'sfx', label: t('افکت صوتی', 'Sound effects'), native: { elevenlabs: '', fal: '' } },
   { id: 'transcribe', label: t('تبدیل گفتار به متن', 'Transcription'), native: { elevenlabs: 'scribe_v1', openai: 'whisper-1' } },

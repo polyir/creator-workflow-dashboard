@@ -8,6 +8,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { assemble, captionLines, ffmpeg } from '../assemble.mjs'
 import { unwrapShim } from '../platform.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,7 +17,16 @@ const workspace = path.join(temp, 'workspace')
 const env = {
   ...process.env, STUDIO_WORKSPACE: workspace, STUDIO_DATA: path.join(temp, 'data'),
   STUDIO_RUNS: path.join(temp, 'runs'), STUDIO_MODELS: path.join(temp, 'models.json'),
+  // A stand-in Codex: signed in, and «draws» a file into the folder it is given.
+  STUDIO_CODEX: path.join(temp, 'codex.mjs'), STUDIO_POLL_MS: '20',
+  ELEVENLABS_API_KEY: '', FAL_KEY: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '', HEDRA_API_KEY: '',
 }
+fs.writeFileSync(env.STUDIO_CODEX, `import fs from 'node:fs'
+import path from 'node:path'
+const args = process.argv.slice(2)
+if (args.includes('status')) console.log('Logged in using ChatGPT')
+else fs.writeFileSync(path.join(args[args.indexOf('-C') + 1], 'image.png'), 'drawn-by-codex')
+`)
 const requests = []
 let provider, providerUrl, server, base
 
@@ -56,6 +66,13 @@ before(async () => {
     req.on('data', c => { raw += c })
     req.on('end', () => {
       requests.push({ url: req.url, headers: req.headers, body: raw })
+      if (req.url.startsWith('/eleven/')) {
+        const paid = req.url.startsWith('/eleven/flows/video') && raw.includes('not on this plan')
+        res.writeHead(paid ? 402 : 200, { 'content-type': 'application/json' })
+        if (req.url === '/eleven/file') return res.end('made-by-elevenlabs')
+        if (/flows\/(image|video)\/g1$/.test(req.url)) return res.end(JSON.stringify({ id: 'g1', status: 'completed', content_url: `${providerUrl}/eleven/file` }))
+        return res.end(JSON.stringify(req.method === 'POST' ? { id: 'g1', status: 'pending' } : { generations: [] }))
+      }
       if (req.url === '/tts') return res.end(Buffer.from('audio-bytes'))
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify(reply(req.url, raw ? JSON.parse(raw) : {})))
@@ -63,6 +80,7 @@ before(async () => {
   })
   await new Promise(ok => provider.listen(0, '127.0.0.1', ok))
   providerUrl = `http://127.0.0.1:${provider.address().port}`
+  env.STUDIO_ELEVENLABS_URL = `${providerUrl}/eleven`
   const port = 5300 + Math.floor(Math.random() * 500)
   server = spawn(process.execPath, ['server.mjs'], { cwd: APP, env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise((ok, fail) => { server.stdout.once('data', ok); server.once('exit', code => fail(new Error(`server exited with ${code}`))) })
@@ -167,4 +185,42 @@ test('warnings on a finished turn are not read as a usage limit, a failed turn i
   const warning = '2026-12-24T14:21:56.794297Z ERROR worker quit, HTTP 429 from an optional tool'
   assert.equal(await turn('finished', [{ type: 'turn.completed', usage: {} }], warning), 'waiting')
   assert.equal(await turn('refused', [{ type: 'turn.failed', error: { message: 'You hit your usage limit' } }], ''), 'limited')
+})
+
+const mediaCli = (...args) => promisify(execFile)(process.execPath, [path.join(APP, 'bin', 'media.mjs'), ...args], { cwd: workspace, env })
+
+test('a signed-in Codex makes the pictures without any API key', async () => {
+  const setup = (await api('/api/setup')).body
+  assert.equal(setup.codex.loggedIn, true)
+  const out = path.join(temp, 'codex.png')
+  await mediaCli('image', '--prompt', 'a plant', '--out', out)
+  assert.equal(fs.readFileSync(out, 'utf8'), 'drawn-by-codex')
+})
+
+test('ElevenLabs makes images and video, and says so when the plan does not allow it', async () => {
+  await api('/api/connections/elevenlabs', { fields: { key: 'xi-key' } })
+  await api('/api/connections/routes/image', { provider: 'elevenlabs' })
+  const image = path.join(temp, 'eleven.png')
+  await mediaCli('image', '--prompt', 'a plant', '--out', image)
+  assert.equal(fs.readFileSync(image, 'utf8'), 'made-by-elevenlabs')
+  await api('/api/connections/routes/video', { provider: 'elevenlabs' })
+  await mediaCli('video', '--prompt', 'it grows', '--image', image, '--seconds', '5', '--out', path.join(temp, 'clip.mp4'))
+  const sent = JSON.parse(requests.findLast(r => r.url === '/eleven/flows/video').body)
+  assert.deepEqual([sent.duration_secs, sent.aspect_ratio, sent.start_frame.mime_type], [6, '9:16', 'image/png'])
+  await assert.rejects(mediaCli('video', '--prompt', 'not on this plan'), /Pro plan or above/)
+})
+
+test('captions are split in step with the scene', () => {
+  const lines = captionLines('one two three four five six seven eight', 1, 4)
+  assert.deepEqual([lines.length, lines[0].start, lines.at(-1).end], [2, 1, 5])
+})
+
+test('a storyboard becomes a video', { skip: ffmpeg() ? false : 'FFmpeg is not installed' }, async () => {
+  const run = (...args) => promisify(execFile)(ffmpeg(), ['-v', 'error', '-y', ...args])
+  const file = name => path.join(temp, name)
+  await run('-f', 'lavfi', '-i', 'testsrc2=s=320x480', '-frames:v', '1', file('a.png'))
+  await run('-f', 'lavfi', '-i', 'sine=duration=1', file('a.wav'))
+  const made = await assemble({ size: '360x640', music: 'a.wav', scenes: [{ image: 'a.png', audio: 'a.wav', caption: 'سلام' }, { image: 'a.png', seconds: 1 }] }, file('film.mp4'), { base: temp })
+  assert.ok(made.seconds > 2 && made.seconds < 2.6, String(made.seconds))
+  assert.ok(fs.statSync(made.file).size > 5000)
 })

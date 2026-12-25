@@ -9,8 +9,9 @@ const HELP = `node bin/media.mjs <job> [options]
   status                      which service does each job
   voices                      voices of the voice service
   voice      --text "…" | --text-file f   [--voice id] [--model id] [--out file.mp3]
-  image      --prompt "…" [--image ref.png] [--model id] [--out file.png]
-  video      --prompt "…" [--image first.png] [--model id] [--out file.mp4]
+  image      --prompt "…" [--image ref.png] [--aspect 9:16] [--model id] [--out file.png]
+  video      --prompt "…" [--image first.png] [--aspect 9:16] [--seconds n] [--model id] [--out file.mp4]
+             --image face.png --audio voice.mp3   a talking head (ElevenLabs)
   music|sfx  --prompt "…" [--seconds n] [--out file.mp3]
   transcribe --file media [--out file.json]
   call <fal|hedra> <model> --input input.json [--out file]

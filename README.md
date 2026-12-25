@@ -6,14 +6,29 @@ A local dashboard for running a video series: what to publish next, what to reco
 
 ![The Today tab with the sample project](docs/images/dashboard-today.jpg)
 
-## Quick start
+## Quick start (no terminal needed)
 
-1. Install [Node.js](https://nodejs.org) 22 or newer.
-2. Download or clone this repository.
-3. Start it: double-click `start.bat` on Windows or `start.command` on macOS, run `./start.sh` on Linux, or run `npm start` anywhere.
-4. Open the **Connections** tab and connect at least one model.
+All you need: a **ChatGPT subscription** (for the writing assistant and the pictures) and an **ElevenLabs API key** (for the voice).
 
-The address is `http://localhost:4747`. No package installation is needed. The first run copies `example-workspace/` to `workspace/`, so every tab has sample data.
+1. Install **Node.js** once: download the installer from [nodejs.org](https://nodejs.org) and click through it.
+2. On this page press **Code → Download ZIP** and unzip it.
+3. Double-click **`start.command`** (Mac) or **`start.bat`** (Windows). The dashboard opens in your browser.
+   - Mac, first time only: if it is blocked, open *System Settings → Privacy & Security* and press **Open Anyway**.
+   - Windows, first time only: if a blue warning appears, press **More info → Run anyway**.
+4. Follow the three steps in **Start here**: *Install Codex* and *Sign in with ChatGPT*; paste the ElevenLabs key and press *Connect*; press *Install video tools*.
+5. Press **Make a sample video**. A few minutes later you have a short vertical video with narration and captions.
+
+Linux: `./start.sh`. Developers: `npm start`, no package installation needed. The address is `http://localhost:4747`. The first run copies `example-workspace/` to `workspace/`, so every tab has sample data.
+
+### What Codex and ElevenLabs alone can do
+
+| | With | Note |
+| --- | --- | --- |
+| Ideas, scripts, chat, production runs | Codex | |
+| Pictures | Codex | Counts against your ChatGPT plan's limits. |
+| Voice, music, sound effects, transcription | ElevenLabs | Uses ElevenLabs credits. |
+| Finished video: moving pictures, voice, music, captions | FFmpeg on your computer | Free; installed by the button. |
+| AI-generated video clips and talking heads | ElevenLabs **Pro plan or above**, or fal, or Hedra | ElevenLabs refuses its image and video API on lower plans; the dashboard detects this. |
 
 > **Read before pressing a run button.** A run is an agent that reads, edits and runs commands in your project folder **without asking** (Claude Code with `bypassPermissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`, or the built-in API agent). It is told to stop for your approval before publishing, uploading or spending, and the dashboard's publishing tools enforce a click, but none of this is a sandbox: an agent with a shell can read your files, including the saved keys in `.data/`. Use a folder, a computer account and API keys you are comfortable with, and set spend limits at your providers.
 
@@ -29,7 +44,7 @@ Everything is set up on the **Connections** tab. Nothing is tied to one vendor: 
 | Publishing and storage | Instagram, YouTube, Telegram, Google Drive |
 | Sources and signals | Openverse, treg, Jev |
 
-- **Codex:** install it (`npm install -g @openai/codex`), run `codex login` or press *Sign in* on its card, then *Test*.
+- **Codex:** press *Install Codex* under *Start here* (or `npm install -g @openai/codex`), then *Sign in with ChatGPT*.
 - **A model API (GLM, for example):** open its card, paste the key, press *Save and test*, then tick the models you want. Change the base URL if your plan uses another one.
 - **A custom model service:** give it a name, protocol, base URL (`https`, or `http` for `localhost` and private network addresses), key and model IDs.
 - **Which service does what:** at the top of the tab choose the service, model and voice for speech, images, video, music, sound effects and transcription. Agents reach them through `bin/media.mjs`; a service without a ready-made command can still be called directly (`bin/media.mjs help`).
@@ -62,7 +77,7 @@ The dashboard, Connections, Claude Code, Codex, API models and the media and pub
 | --- | --- |
 | Production runs, advisor chat, source intake | One connected model. |
 | Voice, image, video, publishing | The matching connection. |
-| Video details and posters | `ffprobe` (FFmpeg) on your `PATH`, or `ffprobe` in the settings. |
+| Video assembly, video lengths and posters | FFmpeg: press *Install video tools*, or have `ffmpeg` on your `PATH`. |
 | File chooser | Built in on macOS and Windows; `zenity` on Linux. Dragging files onto the page works everywhere. |
 | Antigravity models, desktop notifications, start at login, Keychain lookup | macOS only. Start at login: `bin/dashboardctl.sh install`. |
 | Pause and resume of a run | macOS and Linux. On Windows, stop the run and reply to continue. |

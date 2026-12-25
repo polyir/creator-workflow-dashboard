@@ -1,7 +1,6 @@
 {
   "workspace": "workspace",
   "port": 4747,
-  "ffprobe": "",
   "publicMediaPrefix": "https://media.example.com/files/",
   "telegram": {
     "channelId": "",

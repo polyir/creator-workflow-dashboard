@@ -46,8 +46,8 @@ function servicesRule(id) {
   const media = path.join(APP, 'bin', 'media.mjs')
   const usage = {
     voice: 'voice --text-file <file> --voice <voice id> --out <file.mp3>   (list voices: voices)',
-    image: 'image --prompt "<text>" --out <file.png>',
-    video: 'video --prompt "<text>" [--image <first frame>] --model <endpoint> --out <file.mp4>',
+    image: 'image --prompt "<text>" [--image <reference>] [--aspect 9:16] --out <file.png>',
+    video: 'video --prompt "<text>" [--image <first frame>] [--aspect 9:16] [--seconds n] --out <file.mp4>   (fal and Hedra also need --model <endpoint>)',
     music: 'music --prompt "<text>" --seconds <n> --out <file.mp3>',
     sfx: 'sfx --prompt "<text>" --out <file.mp3>',
     transcribe: 'transcribe --file <audio or video> --out <file.json>',
@@ -57,7 +57,8 @@ function servicesRule(id) {
   return `
 CONNECTED SERVICES (the owner's Connections page). Use these for media, whatever tools the project's documents name:
 ${lines.join('\n') || '- none'}
-Other fal or Hedra models: node "${media}" call <fal|hedra> <model> --input <input.json>. Details: node "${media}" help.
+MAKING A VIDEO with these: script, then one voice file per scene, then one picture per scene (or a clip where video is connected), then a storyboard.json and: node "${path.join(APP, 'bin', 'assemble.mjs')}" storyboard.json --out <video.mp4>. It moves the pictures, mixes voice and music and burns the captions in; the format is in: node "${path.join(APP, 'bin', 'assemble.mjs')}" help. Without a video service, build the whole video this way.
+Do not expect fal, Hedra or other tools that are not listed here. Other fal or Hedra models: node "${media}" call <fal|hedra> <model> --input <input.json>. Details: node "${media}" help.
 A job with no service above is not connected: say so and ask the owner to connect one. (Your own MCP tools for the same service are fine too.)
 ${publishing.length ? `PUBLISHING through the connections (${publishing.join(', ')}): node "${path.join(APP, 'bin', 'publish.mjs')}" ${id} help. It only files a request; the owner approves it on the dashboard, the dashboard performs it and tells you the result. End your turn after filing.` : ''}
 `

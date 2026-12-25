@@ -39,6 +39,7 @@ export const saved = id => db().value[id]
 
 // ——— command line agents ———
 const cliCache = new Map() // id → { at, value }
+export const forgetCli = () => cliCache.clear()
 
 /** Claude Code installed by the desktop app (macOS) or anywhere on PATH. */
 export function claudeCommand() {
@@ -56,7 +57,11 @@ export function claudeCommand() {
   } catch {}
   return command('claude')
 }
-export const cliCommand = id => (id === 'claude-code' ? claudeCommand() : command(id === 'codex' ? 'codex' : id))
+export const cliCommand = id => {
+  if (id === 'claude-code') return claudeCommand()
+  if (id === 'codex' && process.env.STUDIO_CODEX) return { file: process.execPath, args: [process.env.STUDIO_CODEX] }
+  return command(id)
+}
 
 /** A long-lived token from `claude setup-token` in the Keychain, if the person stored one there. */
 export const claudeEnv = () => {
@@ -66,7 +71,7 @@ export const claudeEnv = () => {
 
 export function cliStatus(id, fresh = false) {
   const hit = cliCache.get(id)
-  if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value
+  if (!fresh && hit && Date.now() - hit.at < (hit.value.loggedIn ? 60_000 : 5_000)) return hit.value
   const cmd = cliCommand(id)
   let value = { installed: !!cmd, loggedIn: false }
   if (cmd) {
@@ -206,7 +211,12 @@ export function providersFor(cap) {
   const spec = CAPABILITIES.find(c => c.id === cap)
   if (!spec) return []
   const out = []
-  for (const id of Object.keys(spec.native)) if (secretOf(id) && !db().value[id]?.disabled) out.push({ id, name: definition(id).name, defaultModel: spec.native[id] })
+  for (const id of Object.keys(spec.native)) {
+    if (db().value[id]?.disabled) continue
+    // Codex draws with the person's ChatGPT sign-in; ElevenLabs makes pictures and video only on plans that allow it.
+    const usable = id === 'codex' ? cliStatus('codex').loggedIn : secretOf(id) && !(id === 'elevenlabs' && ['image', 'video'].includes(cap) && db().value[id]?.flows === false)
+    if (usable) out.push({ id, name: definition(id).name, defaultModel: spec.native[id] })
+  }
   for (const [id, v] of Object.entries(db().value)) if (v?.type === 'media' && v.cap === cap && !v.disabled) out.push({ id, name: v.label, defaultModel: '' })
   return out
 }
@@ -340,7 +350,30 @@ async function probe(def, id) {
   if (def.custom) return say('ذخیره شد؛ با اولین استفاده آزموده می‌شود.', 'Saved; it is tried on first use.')
   if (id === 'treg' || id === 'jev') return say('ذخیره شد.', 'Saved.')
   const config = { ...db().value[id], key: secretOf(id) }
-  return check(id, { config, secrets: db(), directory: DATA })
+  const message = await check(id, { config, secrets: db(), directory: DATA })
+  if (id !== 'elevenlabs') return message
+  const flows = await elevenFlows()
+  db().update(d => { d[id] = { ...d[id], flows } })
+  return flows === false
+    ? say(`${message} صدا، موسیقی، افکت و زیرنویس فعال‌اند. تصویر و ویدیوی ElevenLabs پلن Pro یا بالاتر می‌خواهد.`, `${message} Voice, music, effects and transcription work. ElevenLabs images and video need a Pro plan or above.`)
+    : message
+}
+
+let probing = false
+/** For a key that was never tested (an environment variable): find out once what the plan allows. */
+export function learnPlan() {
+  if (probing || !secretOf('elevenlabs') || saved('elevenlabs')?.flows !== undefined) return
+  probing = true
+  elevenFlows().then(flows => { db().update(d => { d.elevenlabs = { ...d.elevenlabs, flows } }) }).finally(() => { probing = false })
+}
+
+export const elevenUrl = () => process.env.STUDIO_ELEVENLABS_URL ?? 'https://api.elevenlabs.io/v1'
+/** Whether this ElevenLabs plan may make images and video (a free list request); null when it cannot be told. */
+async function elevenFlows() {
+  try {
+    const res = await fetch(`${elevenUrl()}/flows/image?page_size=1`, { headers: { 'xi-api-key': secretOf('elevenlabs') }, signal: AbortSignal.timeout(20_000) })
+    return res.ok ? true : [401, 402, 403].includes(res.status) ? false : null
+  } catch { return null }
 }
 
 export const oauthStart = (id, origin) => {

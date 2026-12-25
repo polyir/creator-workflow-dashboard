@@ -16,8 +16,11 @@ import { spendOf } from './meter.mjs'
 import { getModels, isModel, resetModels, resolveModel, setModel } from './models.mjs'
 import { decide, flushGateNotes, labelOf, listRequests } from './gate.mjs'
 import { approveArchive, archiveStatus, skipArchive, startArchive } from './archive.mjs'
-import { APP, FFPROBE, config, getUiLang, setUiLang } from './config.mjs'
+import { APP, config, getUiLang, setUiLang } from './config.mjs'
+import { duration } from './assemble.mjs'
 import * as connections from './connections.mjs'
+import { install, makeSample, setupStatus } from './setup.mjs'
+import { voices } from './media.mjs'
 import { answerChat } from './assistant.mjs'
 import { openPath } from './platform.mjs'
 import os from 'node:os'
@@ -104,9 +107,9 @@ function durationOf(rel) {
   if (had && had.mtime === st.mtimeMs) return had.seconds
   if (!probing.has(rel)) {
     probing.add(rel)
-    execFile(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(ROOT, rel)], { timeout: 120_000 }, (err, out) => {
+    duration(path.join(ROOT, rel)).then(seconds => {
       probing.delete(rel)
-      if (!err) { durations.set(rel, { mtime: st.mtimeMs, seconds: Math.round(Number(out) || 0) }); changed() }
+      if (seconds) { durations.set(rel, { mtime: st.mtimeMs, seconds: Math.round(seconds) }); changed() }
     })
   }
   return had?.seconds ?? null
@@ -898,6 +901,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/action') {
       const body = await readBody(req)
+      // Spend caps only mean something for the services that are measured.
+      if (!connections.secretOf('fal') && !connections.secretOf('hedra')) body.caps = null
       const s = sessionFor(body)
       try {
         const caps = body.caps && Number.isFinite(+body.caps.fal) && Number.isFinite(+body.caps.hedra) ? { fal: +body.caps.fal, hedra: +body.caps.hedra } : null
@@ -909,6 +914,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 409, { error: String(err.message ?? err) })
       }
     }
+    if (url.pathname.startsWith('/api/setup')) return await setupRoutes(req, res, url)
     if (url.pathname.startsWith('/api/connections') || url.pathname === '/oauth/google') return await connectionRoutes(req, res, url)
     if (url.pathname === '/api/models') {
       if (req.method === 'GET') return json(res, 200, getModels())
@@ -1139,6 +1145,7 @@ async function connectionRoutes(req, res, url) {
   const [, , , id, action] = url.pathname.split('/')
   try {
     if (req.method === 'GET' && !id) return json(res, 200, connections.overview())
+    if (req.method === 'GET' && id === 'voices') return json(res, 200, await voices())
     if (req.method === 'DELETE' && id) { connections.remove(id); return json(res, 200, connections.overview()) }
     if (req.method !== 'POST' || !id) return fail(405, 'method')
     const body = await readBody(req)
@@ -1158,6 +1165,20 @@ async function connectionRoutes(req, res, url) {
   }
 }
 
+/** The "Start here" card: what is ready, installing tools and the sample video. */
+async function setupRoutes(req, res, url) {
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/setup') return json(res, 200, setupStatus())
+    if (req.method !== 'POST') return json(res, 405, { error: 'method' })
+    if (url.pathname === '/api/setup/install') install(String((await readBody(req)).tool ?? ''))
+    else if (url.pathname === '/api/setup/sample') makeSample()
+    else return json(res, 404, { error: 'not found' })
+    return json(res, 200, setupStatus())
+  } catch (err) {
+    return json(res, 400, { error: String(err.message ?? err) })
+  }
+}
+
 server.on('error', err => {
   if (err.code !== 'EADDRINUSE') throw err
   console.error(`Port ${PORT} is already in use: the dashboard may already be running at http://localhost:${PORT}. Set PORT to use another one.`)
@@ -1165,5 +1186,6 @@ server.on('error', err => {
 })
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Creator Studio dashboard on http://localhost:${PORT}`)
-  if (process.argv.includes('--open')) openPath(`http://localhost:${PORT}`)
+  // A first start lands on the setup steps.
+  if (process.argv.includes('--open')) openPath(`http://localhost:${PORT}/${connections.route('voice') && connections.availableModels().length ? '' : '#connections'}`)
 })

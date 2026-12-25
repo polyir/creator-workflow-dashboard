@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { APP, config, getUiLang } from './config.mjs'
-import { availableModels } from './connections.mjs'
+import { availableModels, secretOf } from './connections.mjs'
 
 const FILE = process.env.STUDIO_MODELS ?? path.join(APP, 'model-settings.json')
 
@@ -63,6 +63,7 @@ export function getModels() {
   return {
     models,
     defaultModel: defaultOf(models, s),
+    services: { fal: !!secretOf('fal'), hedra: !!secretOf('hedra') },
     tasks: TASKS.map(t => ({ ...t, model: fits(t, models.find(m => m.id === s[t.key])) ? s[t.key] : defaultOf(models, s, t), isSet: !!s[t.key] })),
   }
 }

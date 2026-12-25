@@ -4,17 +4,20 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile, execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 export const isWin = process.platform === 'win32'
 export const isMac = process.platform === 'darwin'
 export const HOME = os.homedir()
+/** Tools installed by the dashboard's own setup (Codex, FFmpeg): inside the app folder, no administrator needed. */
+export const TOOLS = path.resolve(process.env.STUDIO_TOOLS ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '.tools'))
 
 const extraDirs = () => isWin
   ? [path.join(HOME, '.local', 'bin'), path.join(process.env.APPDATA ?? path.join(HOME, 'AppData', 'Roaming'), 'npm')]
   : [path.join(HOME, '.local', 'bin'), '/opt/homebrew/opt/ffmpeg-full/bin', '/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin']
 
 /** PATH with the usual install folders added: a background service often starts with a very short one. */
-export const searchPath = () => [...new Set([...extraDirs(), ...(process.env.PATH ?? process.env.Path ?? '').split(path.delimiter)])].filter(Boolean).join(path.delimiter)
+export const searchPath = () => [...new Set([...extraDirs(), ...(process.env.PATH ?? process.env.Path ?? '').split(path.delimiter), path.join(TOOLS, 'node_modules', '.bin'), path.dirname(process.execPath)])].filter(Boolean).join(path.delimiter)
 
 export function which(name, { dirs = searchPath().split(path.delimiter), win = isWin } = {}) {
   for (const dir of dirs) {
@@ -43,6 +46,15 @@ export function unwrapShim(file) {
 export function command(name) {
   const found = which(name)
   return found ? unwrapShim(found) : null
+}
+
+const exe = name => (isWin ? `${name}.exe` : name)
+const bundled = name => path.join(TOOLS, 'node_modules', `${name}-static`, exe(name))
+
+/** Every copy of `ffmpeg` on this computer, the person's own first. */
+export const mediaTools = name => {
+  const chosen = process.env[`STUDIO_${name.toUpperCase()}`] // one exact copy, when the person names it
+  return [...new Set(chosen ? [chosen] : [...searchPath().split(path.delimiter).map(dir => path.join(dir, exe(name))), bundled(name)])].filter(p => fs.existsSync(p))
 }
 
 /** A child environment: everything the person has, minus the variables of a surrounding Claude session. */
